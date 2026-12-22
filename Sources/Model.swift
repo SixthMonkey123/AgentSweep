@@ -1,0 +1,387 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+let storeURL = fm.homeDirectoryForCurrentUser.appendingPathComponent(
+  "Library/Application Support/AgentSweep/state.json")
+func dateLabel(_ d: Date) -> String {
+  d.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute())
+}
+@discardableResult func ask(_ title: String, _ info: String, _ actions: [String] = [L("知道了", "OK")])
+  -> Int
+{
+  let alert = NSAlert()
+  alert.messageText = title
+  alert.informativeText = info
+  for action in actions { alert.addButton(withTitle: action) }
+  if actions.count > 1 { alert.buttons.last?.keyEquivalent = "\u{1b}" }
+  return alert.runModal().rawValue - 1000
+}
+final class Model: ObservableObject {
+  @Published var prefs = Prefs()
+  @Published var data = [String: Report]()
+  @Published var selection = shared
+  @Published var free: Int64 = -1
+  @Published var busy = false
+  @Published var last: Date?
+  @Published var newApps = [Agent]()
+  @Published var banner = ""
+  @Published var login = false
+  @Published var reviewID: String?
+  @Published var settings = false
+  private var stream: FileActivityMonitor?
+  private var watched = [String]()
+  private var dirty = true
+  private var running = Set<String>()
+  private var timer: Timer?
+  private var lastAutomatic = [String: Date]()
+  private var appNotice = Set<String>()
+  private var pending = Set<String>()
+  private var unloading = false
+  var present: (() -> Void)?
+  var status: ((String) -> Void)?
+  var total: Int64 { data.values.reduce(0) { $0 + $1.size } }
+  var active: Agent { prefs.agents.first { $0.id == selection } ?? defaults[0] }
+  var current: Report { data[selection] ?? Report() }
+  init() {
+    if let raw = try? Data(contentsOf: storeURL),
+      let p = try? JSONDecoder().decode(Prefs.self, from: raw), !p.agents.isEmpty
+    {
+      prefs = p
+      // Membership and locations of writable targets are compiled in.
+      prefs.agents = defaults.map { canonical in
+        var current = canonical
+        if let old = p.agents.first(where: { $0.id == canonical.id }) {
+          current.limit = min(500, max(1, old.limit))
+          current.mode =
+            (0...2).contains(old.mode) && canonical.id != shared
+            ? old.mode : (old.mode == 0 ? 0 : 1)
+          current.extra = old.extra
+        }
+        return current
+      }
+      var ids = Set(defaults.map(\.id))
+      for var other in p.agents where !other.builtIn && ids.insert(other.id).inserted {
+        other.mode = 0
+        prefs.agents.append(other)
+      }
+    }
+    login = SMAppService.mainApp.status == .enabled
+  }
+  func save() {
+    do {
+      try fm.createDirectory(
+        at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try JSONEncoder().encode(prefs).write(to: storeURL, options: .atomic)
+      try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeURL.path)
+    } catch { banner = L("设置未能保存 · ", "Could not save settings · ") + error.localizedDescription }
+  }
+  func log(_ msg: String) {
+    prefs.log.insert(dateLabel(Date()) + "  " + msg, at: 0)
+    prefs.log = Array(prefs.log.prefix(100))
+    save()
+  }
+  func change(_ mutate: (inout Agent) -> Void) {
+    if let i = prefs.agents.firstIndex(where: { $0.id == selection }) {
+      mutate(&prefs.agents[i])
+      save()
+      dirty = true
+    }
+  }
+  func toggleLogin(_ enabled: Bool) {
+    do {
+      if enabled {
+        try SMAppService.mainApp.register()
+      } else {
+        try SMAppService.mainApp.unregister()
+      }
+      login = SMAppService.mainApp.status == .enabled
+      if SMAppService.mainApp.status == .requiresApproval {
+        SMAppService.openSystemSettingsLoginItems()
+      }
+    } catch { ask(L("无法更改登录启动", "Cannot update login item"), error.localizedDescription) }
+  }
+  func start() {
+    running = Set(prefs.agents.filter(\.running).map(\.id))
+    timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+      self?.tick()
+    }
+    let center = NSWorkspace.shared.notificationCenter
+    for name in [
+      NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+      NSWorkspace.didWakeNotification,
+    ] {
+      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        self?.dirty = true
+      }
+    }
+    refresh()
+  }
+  func tick() {
+    guard !busy, reviewID == nil, !unloading else { return }
+    let since = Date().timeIntervalSince(last ?? .distantPast)
+    if (dirty && since >= 45) || since >= Double(prefs.interval * 60) { refresh() }
+  }
+  func observe() {
+    let paths = Set(
+      data.values.flatMap { $0.rows.map { $0.root.path } } + [
+        "/Applications", home + "/Applications", slideRoot, snapshotRoot,
+      ]
+    ).filter { isDir($0) }.sorted()
+    guard paths != watched else { return }
+    stream?.stop()
+    watched = paths
+    let observeTemp = !isDir(slideRoot) || !isDir(snapshotRoot)
+    stream = FileActivityMonitor(paths: paths + (observeTemp ? [tempRoot] : [])) {
+      [weak self] changes in
+      if changes.contains(where: {
+        !$0.hasPrefix(tempRoot + "/") || $0.hasPrefix(slideRoot) || $0.hasPrefix(snapshotRoot)
+      }) {
+        self?.dirty = true
+      }
+    }
+    stream?.start()
+  }
+  func refresh() {
+    guard !busy, reviewID == nil, !unloading else { return }
+    busy = true
+    dirty = false
+    let agents = prefs.agents
+    let blocked = Set(agents.map(\.id) + prefs.ignored)
+    let discovery = prefs.discovery
+    DispatchQueue.global(qos: .utility).async {
+      let result = scan(agents)
+      let free = freeSpace()
+      let found = discovery ? discover(blocked) : []
+      DispatchQueue.main.async {
+        self.data = result
+        self.free = free
+        self.newApps = found.filter {
+          !self.prefs.ignored.contains($0.id) && !self.prefs.agents.map(\.id).contains($0.id)
+        }
+        self.last = Date()
+        self.busy = false
+        self.observe()
+        self.update()
+      }
+    }
+  }
+  func delta(_ id: String, _ hours: Double) -> Int64 {
+    let samples = prefs.history[id] ?? []
+    guard let start = samples.first(where: { Date().timeIntervalSince($0.date) <= hours * 3600 })
+    else { return 0 }
+    return (data[id]?.size ?? 0) - start.size
+  }
+  func notice(_ key: String, _ text: String, _ id: String?, hours: Double = 4) {
+    guard (prefs.snooze[key] ?? .distantPast) < Date(), !unloading else { return }
+    prefs.snooze[key] = Date().addingTimeInterval(hours * 3600)
+    log(text)
+    banner = text
+    unloading = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+      defer { self.unloading = false }
+      guard self.reviewID == nil && !self.settings else { return }
+      if ask(L("AgentSweep", "AgentSweep"), text, [L("查看详情", "View"), L("稍后提醒", "Later")]) == 0 {
+        if let id {
+          self.selection = id
+          self.pending.remove(id)
+        }
+        self.present?()
+      } else {
+        if let id, key.hasPrefix("exit") { self.pending.insert(id) }
+        self.prefs.snooze[key] = Date().addingTimeInterval(3600)
+        self.save()
+      }
+    }
+  }
+  func update() {
+    let now = Date()
+    let live = Set(prefs.agents.filter(\.running).map(\.id))
+    let exited = running.subtracting(live)
+    running = live
+    let largest = data.max { $0.value.size < $1.value.size }?.key
+    status?(bytes(total))
+    if free >= 0 && free < Int64(prefs.low) * GB {
+      notice(
+        "low",
+        L(
+          "磁盘仅余 \(bytes(free))，建议查看占用最大的目录。",
+          "Only \(bytes(free)) free. Review the largest folders."), largest)
+    }
+    var automatic: [Agent] = []
+    for a in prefs.agents {
+      guard let report = data[a.id] else { continue }
+      var points = prefs.history[a.id] ?? []
+      let old = points.last?.size ?? 0
+      if points.isEmpty || now.timeIntervalSince(points.last!.date) >= 300
+        || abs(old - report.size) > 50_000_000
+      {
+        points.append(Sample(date: now, size: report.size))
+        prefs.history[a.id] = Array(
+          points.filter { now.timeIntervalSince($0.date) < 7 * 86400 }.suffix(2200))
+      }
+      if !a.app.isEmpty && !isDir(a.app) && !live.contains(a.id) && report.size > 0 {
+        notice(
+          "missing" + a.id,
+          L(
+            "\(a.name) 已不在原安装位置，还有 \(bytes(report.size)) 的受监控数据。",
+            "\(a.name) moved or was removed. Monitored data still uses \(bytes(report.size))."),
+          a.id, hours: 168)
+      }
+      let growth = delta(a.id, 1)
+      if growth >= Int64(prefs.growth) * GB {
+        notice(
+          "growth" + a.id,
+          L(
+            "\(a.name) 近一小时增加了 \(bytes(growth))，当前占用 \(bytes(report.size))。",
+            "\(a.name) grew by \(bytes(growth)) in the last hour to \(bytes(report.size))."), a.id)
+      }
+      if report.size >= Int64(a.limit) * GB {
+        notice(
+          "limit" + a.id,
+          L(
+            "\(a.name) 已占用 \(bytes(report.size))，超过设定的 \(a.limit) GB。",
+            "\(a.name) uses \(bytes(report.size)), above the \(a.limit) GB alert."), a.id)
+      }
+      if live.contains(a.id) {
+        pending.remove(a.id)
+        continue
+      }
+      if report.size == 0 {
+        pending.remove(a.id)
+        prefs.snooze["exit" + a.id] = nil
+      }
+      if exited.contains(a.id) { pending.insert(a.id) }
+      if report.ready > 0 && a.mode == 1
+        && (pending.contains(a.id)
+          || (a.id == shared && (prefs.snooze["exit" + a.id] == nil || old != report.size)))
+      {
+        notice(
+          "exit" + a.id,
+          L(
+            "\(a.name) 已退出，有 \(bytes(report.ready)) 可以检查。请确认工作已保存。",
+            "\(a.name) exited. Review \(bytes(report.ready)) after saving your work."), a.id,
+          hours: 12)
+        if (prefs.snooze["exit" + a.id] ?? .distantPast) > now { pending.remove(a.id) }
+      }
+      if a.mode == 2 && a.builtIn && a.id != shared && report.ready > 0
+        && now.timeIntervalSince(lastAutomatic[a.id] ?? .distantPast) > 3600
+      {
+        automatic.append(a)
+      }
+    }
+    if total >= Int64(prefs.total) * GB {
+      notice(
+        "total",
+        L(
+          "监控目录共占用 \(bytes(total))，已超过总量提醒值。",
+          "Monitored folders use \(bytes(total)), above the configured alert."), largest)
+    }
+    if let a = newApps.first(where: { !appNotice.contains($0.id) }) {
+      notice(
+        "new" + a.id,
+        L(
+          "发现 \(a.name) 等 \(newApps.count) 个可能的 Agent。可在「发现」中选择是否加入。",
+          "Found \(newApps.count) possible agents including \(a.name). Review them under Discovered."
+        ), nil, hours: 168)
+      if unloading { appNotice.formUnion(newApps.map(\.id)) }
+    }
+    save()
+    if let a = automatic.first, prefs.agents.contains(where: { $0.id == a.id && $0.mode == 2 }),
+      !unloading, !settings, reviewID == nil, let items = data[a.id]?.items
+    {
+      lastAutomatic[a.id] = now
+      perform(a, items, true, nil)
+    }
+  }
+
+  func perform(_ a: Agent, _ items: [Item], _ auto: Bool, _ original: String?) {
+    guard !busy, !items.isEmpty else { return }
+    if a.running {
+      banner = L("请先保存并退出相关应用", "Save and quit the relevant apps first.")
+      return
+    }
+    busy = true
+    DispatchQueue.global(qos: .utility).async {
+      let out = clean(a, items, automatic: auto, original: original)
+      DispatchQueue.main.async {
+        self.busy = false
+        let action = L("移入废纸篓", "Moved to Trash")
+        if !out.trashPaths.isEmpty {
+          self.prefs.recentTrash = Array((out.trashPaths + self.prefs.recentTrash).prefix(200))
+        }
+        self.banner =
+          L(
+            "\(a.name) · \(action) \(out.count) 项，\(bytes(out.size))，跳过 \(out.skipped) 项。",
+            "\(a.name) · \(action) · \(out.count) items, \(bytes(out.size)), skipped \(out.skipped)."
+          ) + out.error
+        self.log(self.banner)
+        self.refresh()
+      }
+    }
+  }
+  func add(_ a: Agent) {
+    if !prefs.agents.contains(where: { $0.id == a.id }) { prefs.agents.append(a) }
+    newApps.removeAll { $0.id == a.id }
+    selection = a.id
+    banner = L("已加入 \(a.name) · 自定义项目仅监控", "Added \(a.name) · Monitor only")
+    save()
+    dirty = true
+    refresh()
+  }
+  func choose(_ app: Bool) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = !app
+    panel.canChooseFiles = app
+    panel.treatsFilePackagesAsDirectories = false
+    panel.directoryURL = app ? url("/Applications") : url(home)
+    panel.prompt = app ? L("加入应用", "Add app") : L("监控此目录", "Watch folder")
+    if app { panel.allowedContentTypes = [.applicationBundle] }
+    guard panel.runModal() == .OK, let path = panel.url?.resolvingSymlinksInPath().path else {
+      return
+    }
+    if app {
+      if let a = application(path) {
+        add(a)
+      } else {
+        ask(
+          L("请选择有效的 .app 文件", "Choose a valid .app"),
+          L("需要可识别的应用标识。", "An application identifier is required."))
+      }
+    } else {
+      let existing = prefs.agents.flatMap { roots($0).map { $0.path.lowercased() } }
+      let p = path.lowercased()
+      guard path != home, path != "/", path != tempRoot, path != home + "/Library",
+        path != home + "/Library/Caches",
+        !existing.contains(where: { $0 == p || $0.hasPrefix(p + "/") || p.hasPrefix($0 + "/") })
+      else {
+        ask(
+          L("请选择更具体的目录", "Choose a more specific folder"),
+          L(
+            "请避开系统根目录、用户主目录和已被监控的路径。", "Avoid system roots, your home folder and overlapping paths."
+          ))
+        return
+      }
+      if active.id == shared {
+        add(
+          Agent(
+            id: UUID().uuidString, name: url(path).lastPathComponent, mode: 0, extra: [path],
+            builtIn: false))
+      } else {
+        change { $0.extra.append(path) }
+        refresh()
+      }
+    }
+  }
+  func removeSelected() {
+    let a = active
+    guard !a.builtIn else { return }
+    prefs.ignored.append(a.id)
+    selection = shared
+    prefs.agents.removeAll { $0.id == a.id }
+    prefs.history[a.id] = nil
+    save()
+    refresh()
+  }
+}

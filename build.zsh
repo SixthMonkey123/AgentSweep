@@ -1,0 +1,23 @@
+#!/bin/zsh
+set -euo pipefail
+project="${0:A:h}"
+cd "$project"
+mkdir -p dist
+work=$(mktemp -d "$project/dist/assembly.XXXXXXXX")
+product="$work/AgentSweep.app"
+mkdir -p "$product/Contents/MacOS" "$product/Contents/Resources/Rules"
+arch=$(uname -m)
+xcrun swiftc -swift-version 5 -target "$arch-apple-macosx15.0" -module-name AgentSweep -O Sources/*.swift -o "$product/Contents/MacOS/AgentSweep"
+(cd "$work" && xcrun swift "$project/Resources/Icon.swift")
+iconutil -c icns "$work/AppIcon.iconset" -o "$product/Contents/Resources/AppIcon.icns"
+cp Resources/Info.plist "$product/Contents/"
+cp LICENSE Resources/LICENSES.txt Resources/{en,zh}.txt "$product/Contents/Resources/"
+cp Rules/*.json "$product/Contents/Resources/Rules/"
+codesign --force --sign - "$product"
+if [[ -e dist/AgentSweep.app ]]; then
+  mv dist/AgentSweep.app "$work/previous.app"
+fi
+mv "$product" dist/AgentSweep.app
+ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.1.0-rc1-macOS-$arch.zip"
+print "Created dist/AgentSweep.app"
+

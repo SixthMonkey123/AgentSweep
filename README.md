@@ -1,0 +1,46 @@
+# AgentSweep
+
+**See which AI app is filling your disk, open the folder, then decide what to keep.**
+
+[简体中文](README.zh-CN.md) · [Safety](SECURITY.md) · [Contribute a rule](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
+
+AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. An experimental read-only Windows viewer is included.
+
+## Why this exists
+
+One 383 MB presentation generated 80 temporary editing directories and 70 PPTX snapshots on a single Mac. Together they occupied about 54 GiB. This observation motivated separate reporting for slide assets and recovery files. It is not an estimate of how much space you will recover.
+
+| You want to… | In the Mac app |
+| --- | --- |
+| Find a sudden increase | Pick an agent and compare the 1-hour and 24-hour changes. History starts at the first scan. |
+| Check the actual files | Click a folder row to open it in Finder, or right-click to copy its path. |
+| Monitor a new tool | Accept a discovered app or click **+**. Custom paths are read-only. |
+| Review before moving anything | Quit the relevant app, choose **Review items**, select entries and confirm. |
+| Recover a moved item | Open **Settings & history → Recovery**, then use Finder’s Put Back if available. |
+
+## Build locally
+
+**macOS 15+**, Xcode with the macOS SDK and Swift 6 toolchain. Build on your target CPU. The release candidate was built on Apple silicon. No network dependency is required during the build.
+
+```sh
+/bin/zsh build.zsh
+open dist/AgentSweep.app
+```
+
+To install, copy the built app to Applications. The local build is ad hoc signed and has no Apple notarization. The menu bar icon remains after closing the window. Right-click to quit. Language follows the first preferred system language (Chinese or English). Login launch is optional.
+
+**Windows preview** — Extract the Windows folder, keep both files together and double-click [AgentSweep.cmd](Windows/AgentSweep.cmd) on Windows with Windows PowerShell 5.1 and script execution permitted. See [Windows guide](Windows/README.md). No Windows deletion, menu bar agent or persistent settings.
+
+## What a number means
+
+The total includes monitored data that cannot be cleaned. Default alerts are 10 GB combined, 5 GB growth per agent in an hour, and less than 50 GB free (decimal GB). They do not impose a write quota. Checks run every ten minutes by default, with earlier rescans after activity. Unfamiliar apps may require manual addition. Exit detection is based on the app process, not a task completion event.
+
+Automatic cleanup is off by default. If enabled separately on a built-in app, it only moves eligible idle desktop caches and old logs to Trash. WorkBuddy PPT is always manual. **Moving to Trash does not immediately free disk space.** See [eligibility, recovery and limitations](SECURITY.md) before relying on cleanup.
+
+## Project
+
+- [Source map and release process](docs/RELEASING.md)
+- [Rule format](Rules/README.md) · [Privacy](PRIVACY.md)
+- [MIT](LICENSE) · [Upstream credits and notices](NOTICE.md)
+
+Independent project, unaffiliated with the monitored vendors. This is a release candidate. The destructive-path review and Windows device validation remain open.

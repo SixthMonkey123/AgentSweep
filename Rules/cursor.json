@@ -1,0 +1,7 @@
+{
+  "id": "com.todesktop.230313mzl4w4u92",
+  "name": "Cursor",
+  "app": "Cursor.app",
+  "limitGB": 5,
+  "folders": ["Library/Caches/Cursor", "Library/Logs/Cursor"]
+}

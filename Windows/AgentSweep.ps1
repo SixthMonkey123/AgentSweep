@@ -1,0 +1,125 @@
+﻿# Windows PowerShell 5.1, STA. Read-only preview, no file changes.
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$zh = [Globalization.CultureInfo]::CurrentUICulture.Name.StartsWith("zh")
+function Get-SweepText([string]$Chinese, [string]$English) {
+    if ($zh) { return $Chinese }
+    return $English
+}
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$form = New-Object System.Windows.Forms.Form
+$form.Text = Get-SweepText 'AgentSweep · Windows 只读预览' 'AgentSweep · Windows read-only preview'
+$form.ClientSize = New-Object System.Drawing.Size(930,530)
+$form.StartPosition = 'CenterScreen'
+$form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI',10)
+$bar = New-Object System.Windows.Forms.FlowLayoutPanel
+$bar.Dock = 'Top'
+$bar.Height = 52
+$bar.Padding = New-Object System.Windows.Forms.Padding(6)
+$list = New-Object System.Windows.Forms.ListView
+$list.Dock = 'Fill'
+$list.View = 'Details'
+$list.FullRowSelect = $true
+$list.MultiSelect = $false
+$list.HideSelection = $false
+[void]$list.Columns.Add('Agent',180)
+[void]$list.Columns.Add((Get-SweepText '大小 (MB)' 'Size (MB)'),135)
+[void]$list.Columns.Add((Get-SweepText '双击打开文件夹' 'Double-click to open folder'),590)
+$form.Controls.Add($list)
+$form.Controls.Add($bar)
+$custom = [Collections.Generic.List[string]]::new()
+$roots = [Collections.Generic.List[object]]::new()
+function Add-SweepRoot([string]$AgentName,[string]$FolderPath) {
+    if (![IO.Directory]::Exists($FolderPath)) { return }
+    $full = [IO.Path]::GetFullPath($FolderPath)
+    if ($roots.Path -contains $full) { return }
+    $roots.Add([pscustomobject]@{Agent=$AgentName;Path=$full})
+}
+function Show-SweepFolders {
+    $list.Items.Clear()
+    $roots.Clear()
+    foreach ($product in 'WorkBuddy','WorkBuddy AI','Doubao','Codex','Antigravity','Antigravity IDE','@deepseek-ai\dsh-desktop','DeepSeek Harness') {
+        foreach ($base in $env:APPDATA,$env:LOCALAPPDATA) {
+            foreach ($kind in 'Cache','GPUCache','Code Cache','CachedData','logs','GraphiteDawnCache') {
+                Add-SweepRoot $product (Join-Path $base "$product\$kind")
+            }
+        }
+    }
+    foreach ($product in '.workbuddy','.workbuddy-ai','.codex','.gemini\antigravity') {
+        foreach ($kind in 'cache','logs','log') {Add-SweepRoot $product (Join-Path $env:USERPROFILE "$product\$kind")}
+    }
+    Add-SweepRoot 'WorkBuddy PPT' (Join-Path $env:TEMP 'workbuddy-editor-sdk-sandbox\tmp\slide')
+    Add-SweepRoot 'WorkBuddy PPT' (Join-Path $env:TEMP 'slidep-file-snapshots')
+    foreach ($dir in $custom) {Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir}
+    foreach ($r in $roots) {
+        $entry = $list.Items.Add($r.Agent)
+        [void]$entry.SubItems.Add('…')
+        [void]$entry.SubItems.Add($r.Path)
+        $entry.Tag = $r.Path
+    }
+    $script:index = 0
+    $script:pending = $null
+}
+function Open-SweepFolder {
+    if ($list.SelectedItems.Count -ne 1) {return}
+    $target = [string]$list.SelectedItems[0].Tag
+    if ([IO.Directory]::Exists($target)) {
+        Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"'+$target+'"')
+    }
+}
+function Add-SweepButton([string]$Label,[scriptblock]$Action) {
+    $button = New-Object System.Windows.Forms.Button
+    $button.Text = $Label
+    $button.AutoSize = $true
+    $button.Add_Click($Action)
+    $bar.Controls.Add($button)
+}
+Add-SweepButton (Get-SweepText '刷新' 'Refresh') { Show-SweepFolders }
+Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
+    $dialog=New-Object System.Windows.Forms.FolderBrowserDialog
+    $dialog.ShowNewFolderButton = $false
+    if ($dialog.ShowDialog() -eq 'OK') {
+        $custom.Add($dialog.SelectedPath)
+        Show-SweepFolders
+    }
+    $dialog.Dispose()
+}
+Add-SweepButton (Get-SweepText '打开文件夹' 'Open folder') {Open-SweepFolder}
+$list.Add_DoubleClick({Open-SweepFolder})
+# Process small batches to keep the window responsive. Never traverse junctions.
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 40
+$timer.Add_Tick({
+    if ($script:index -ge $list.Items.Count) {return}
+    $row = $list.Items[$script:index]
+    if ($null -eq $script:pending) {
+        $script:pending = [Collections.Generic.Stack[string]]::new()
+        $script:pending.Push($row.Tag)
+        $script:total = [long]0
+        $script:partial = $false
+    }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($script:pending.Count -gt 0 -and $clock.ElapsedMilliseconds -lt 20) {
+        $p = $script:pending.Pop()
+        try {
+            $attrs = [IO.File]::GetAttributes($p)
+            if ($attrs -band [IO.FileAttributes]::ReparsePoint) { $script:partial=$true; continue }
+            if ($attrs -band [IO.FileAttributes]::Directory) {
+                foreach ($child in [IO.Directory]::EnumerateFileSystemEntries($p)) { $script:pending.Push($child) }
+            } else { $script:total += [IO.FileInfo]::new($p).Length }
+        } catch { $script:partial=$true }
+    }
+    if ($script:pending.Count -eq 0) {
+        $value = '{0:N1}' -f ($script:total / 1000000)
+        if ($script:partial) {$value += ' *'}
+        $row.SubItems[1].Text = $value
+        $script:index++
+        $script:pending=$null
+    }
+})
+Show-SweepFolders
+$timer.Start()
+[void]$form.ShowDialog()
+$timer.Dispose()
+$form.Dispose()
+
