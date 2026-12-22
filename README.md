@@ -6,6 +6,8 @@
 
 AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. An experimental read-only Windows viewer is included.
 
+**[Release candidate](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [macOS (Apple silicon)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows read-only preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+
 ## Why this exists
 
 One 383 MB presentation generated 80 temporary editing directories and 70 PPTX snapshots on a single Mac. Together they occupied about 54 GiB. This observation motivated separate reporting for slide assets and recovery files. It is not an estimate of how much space you will recover.

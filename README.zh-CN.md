@@ -6,6 +6,8 @@
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
+**[下载候选版](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [Mac（Apple 芯片）](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows 只读预览](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+
 ## 如何使用
 
 | 目标 | Mac 上的操作 |

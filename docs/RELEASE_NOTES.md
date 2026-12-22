@@ -10,4 +10,4 @@
 | macOS arm64 | macOS 15+, local ad hoc signature, no Apple notarization |
 | Windows preview | Extract both launcher files together. Windows PowerShell 5.1 required. |
 
-Pre-release. Windows runtime and end-to-end cleanup and recovery have not yet been validated. See SECURITY.md for details.
+Pre-release. Windows runtime and end-to-end cleanup and recovery have not yet been validated. See [SECURITY.md](https://github.com/SixthMonkey123/AgentSweep/blob/v0.1.0-rc1/SECURITY.md) for details.
