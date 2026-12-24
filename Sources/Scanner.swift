@@ -224,10 +224,12 @@ func openPaths() -> Set<String>? {
   }
   return paths.isEmpty ? nil : paths
 }
-func clean(_ a: Agent, _ selected: [Item], automatic: Bool, original: String?) -> Outcome {
+func clean(
+  _ a: Agent, _ selected: [Item], automatic: Bool, original: String?, permanent: Bool = false
+) -> Outcome {
   var out = Outcome()
   guard a.builtIn, let base = defaults.first(where: { $0.id == a.id }), !selected.isEmpty,
-    !automatic || (a.mode == 2 && a.id != shared)
+    !automatic || (!permanent && a.mode == 2 && a.id != shared)
   else { return out }
   let fresh = scan([base])[a.id]?.items ?? []
   guard let opened = openPaths() else {
@@ -247,9 +249,13 @@ func clean(_ a: Agent, _ selected: [Item], automatic: Bool, original: String?) -
       continue
     }
     do {
-      var destination: NSURL?
-      try fm.trashItem(at: url(p), resultingItemURL: &destination)
-      if let path = destination?.path { out.trashPaths.append(path) }
+      if permanent {
+        try fm.removeItem(at: url(p))
+      } else {
+        var destination: NSURL?
+        try fm.trashItem(at: url(p), resultingItemURL: &destination)
+        if let path = destination?.path { out.trashPaths.append(path) }
+      }
       out.size += now.size
       out.count += 1
     } catch {

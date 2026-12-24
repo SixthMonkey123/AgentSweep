@@ -8,9 +8,15 @@
 
 **[旧版 0.1 下载](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [Mac（Apple 芯片）](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows 只读预览](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
 
-## 0.4.0-rc1 本地构建
+## 0.4.0-rc2 本地构建
 
 顶部新增「任务看板」和「文件搜索」。可按应用接入任务提醒，按目录搜索、查重复、比对相似图片、Office 文本和视频。详见[接入与功能边界](docs/WORKSPACE.md)。上方链接为旧版，当前本地包放在 dist。
+
+### 手动升级
+
+- **Mac** 解压后双击 AgentSweep，选择「安装并打开」。先结束正在进行的操作。程序默认更新到 `~/Applications/AgentSweep.app`，已有系统级安装时沿用 `/Applications/AgentSweep.app`。请勿在访达里选「保留两者」。完成后可移除下载目录里的安装副本。
+- **旧版合并** 首次迁移在 `~/Library/Application Support/AgentSweep/Backups/` 留存原设置。合并监控项和历史，已有自定义阈值优先，旧版自动清理需重新开启。安装验证通过后，原「Agent 缓存助手」移至废纸篓。请在设置中核对登录启动。
+- **Windows** 从托盘退出，解压新版并双击 `Install.cmd`。之后使用桌面的 AgentSweep。原便携版若接入任务回调，请先断开并在安装后重新接入。不会自动删除便携目录。
 
 ## 如何使用
 
@@ -33,9 +39,9 @@
 open dist/AgentSweep.app
 ```
 
-可将生成的 App 拖到「应用程序」。候选包为本地临时签名，尚未经 Apple 公证。界面跟随系统首选语言切换中文或英文。关窗后仍在菜单栏运行，右键可退出。登录自启可选。
+双击生成的 App，按上面的步骤安装。候选包为本地临时签名，尚未经 Apple 公证。界面跟随系统首选语言切换中文或英文。关窗后仍在菜单栏运行，右键可退出。登录自启可选。
 
-**Windows** 提供[只读预览版](Windows/README.md)。将整个 Windows 包解压到固定目录，双击 AgentSweep.cmd。可以扫描、手动添加目录、打开文件夹。尚未在 Windows 真机验证。
+**Windows** 提供[只读预览版](Windows/README.md)。双击 Install.cmd 安装，或在便携版目录用 AgentSweep.cmd 启动。可以扫描、手动添加目录、打开文件夹。尚未在 Windows 真机验证。
 
 ## 保护措施
 
@@ -44,7 +50,7 @@ open dist/AgentSweep.app
 - 默认关闭自动清理。可对内置应用单独开启，仅处理符合条件的普通桌面缓存和旧日志。
 - PPT 素材按编辑会话和素材文件名清单分组，每组保护最近两份。不同文稿仍可能共享素材，确认正式文件已保存后再选择。
 - 快照另行保护最近两份。处理较早快照时，须另选内容完全相同的正式稿。不同版本会跳过。PPT 不自动清理。
-- 所有清理都移到系统废纸篓。**监控占用、候选大小与实际释放量是三个不同的数值。** 清空废纸篓前请确认不再需要恢复。
+- 默认移到系统废纸篓。手动审查勾选「永久删除」并确认后无法恢复。自动清理只移到废纸篓。**监控占用、候选大小与实际释放量是三个不同的数值。** 清空废纸篓前请确认不再需要恢复。
 
 [安全边界](SECURITY.md) · [隐私](PRIVACY.md) · [规则格式](Rules/README.md) · [MIT 许可证](LICENSE) · [上游致谢](NOTICE.md)
 

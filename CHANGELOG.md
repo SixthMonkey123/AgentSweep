@@ -1,3 +1,9 @@
+# 0.4.0-rc2 · local candidate
+
+- New robot icon, single-instance launch and in-place updates on both platforms.
+- Mac backs up and merges legacy monitors and history. Manual permanent deletion requires confirmation. Automatic cleanup stays Trash-only.
+- 新图标、单实例启动和原位升级。Mac 合并旧版设置和历史，恢复手动永久删除选项，默认移至废纸篓。
+
 # 0.4.0-rc1 · local candidate
 
 - 0.2 · Opt-in task board, local notifications and lifecycle hooks / 任务看板与提醒

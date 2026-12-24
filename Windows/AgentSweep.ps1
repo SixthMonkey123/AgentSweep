@@ -6,8 +6,16 @@ function Get-SweepText([string]$Chinese, [string]$English) {
     if ($zh) { return $Chinese }
     return $English
 }
+$guard = New-Object System.Threading.Mutex($false,'Local\org.agentsweep.desktop')
+try { $owned = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
+if (!$owned) {
+    [void][Windows.Forms.MessageBox]::Show((Get-SweepText '已在运行或升级，请检查系统托盘。' 'Already running or upgrading. Check the system tray.'),'AgentSweep')
+    exit 0
+}
+try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
+$form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'AgentSweep.ico'))
 $form.Text = Get-SweepText 'AgentSweep · Windows 只读预览' 'AgentSweep · Windows read-only preview'
 $form.ClientSize = New-Object System.Drawing.Size(930,530)
 $form.StartPosition = 'CenterScreen'
@@ -123,4 +131,7 @@ $timer.Start()
 [Windows.Forms.Application]::Run($form)
 $timer.Dispose()
 $form.Dispose()
-
+} finally {
+    $guard.ReleaseMutex()
+    $guard.Dispose()
+}

@@ -58,7 +58,7 @@ $hint.Text=Get-SweepText '点击应用名接入，Codex 须审核 Hooks。关闭
 $buttons.Controls.Add($hint)
 $buttons.SetFlowBreak($hint,$true)
 $tray=New-Object Windows.Forms.NotifyIcon
-$tray.Icon=[Drawing.SystemIcons]::Application
+$tray.Icon=$form.Icon
 $tray.Text='AgentSweep'
 $tray.Visible=$true
 $tray.ContextMenuStrip=New-Object Windows.Forms.ContextMenuStrip

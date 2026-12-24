@@ -1,8 +1,10 @@
 # AgentSweep for Windows x64 · 候选版
 
-解压到固定目录，保持 AgentSweep.cmd、AgentSweep.ps1、Workspace.ps1 和 agentsweep-core.exe 在一起。双击 AgentSweep.cmd。需要 Windows 10/11 x64、Windows PowerShell 5.1 和允许本地脚本的策略。关闭窗口后常驻托盘，右键退出。任务看板按应用接入，移动或删除前先停用回调。文件搜索可添加多个目录，双击结果在资源管理器定位。视频模式需要另装 FFmpeg。缓存统计只读，没有 Mac 版自动清理和历史图表。详见 WORKSPACE.md。
+安装与升级均先从托盘退出，解压后双击 Install.cmd。安装路径固定为 `%LOCALAPPDATA%\Programs\AgentSweep`，桌面快捷方式会原位更新。遇到未知文件或更高版本会停止。旧便携版先断开已接入的任务回调，再切换到安装版并重新接入。便携目录由你自行保留或移走。
 
-Extract all files together. Double-click AgentSweep.cmd on Windows 10/11 x64 with Windows PowerShell 5.1 and local scripts permitted. Closing hides the window. Quit via the tray. Disconnect agents before moving or uninstalling. Double-click a search result to reveal it. Install FFmpeg separately for video. Storage monitoring is read-only. No Windows cleanup or historical charts. See WORKSPACE.md.
+便携使用时保留全部文件，双击 AgentSweep.cmd。需要 Windows 10/11 x64、Windows PowerShell 5.1 和允许本地脚本的策略。关闭窗口后常驻托盘，右键退出。任务看板按应用接入，移动或删除前先停用回调。文件搜索可添加多个目录，双击结果在资源管理器定位。视频模式需要另装 FFmpeg。缓存统计只读，没有 Mac 版自动清理和历史图表。详见 WORKSPACE.md。
+
+Quit from the tray. Run Install.cmd from each new download to update the same per-user location and desktop shortcut. Disconnect callbacks before changing from portable to installed mode. The installer leaves portable folders alone. For portable use, extract all files together and double-click AgentSweep.cmd on Windows 10/11 x64 with Windows PowerShell 5.1 and local scripts permitted. Closing hides the window. Quit via the tray. Disconnect agents before moving or uninstalling. Double-click a search result to reveal it. Install FFmpeg separately for video. Storage monitoring is read-only. No Windows cleanup or historical charts. See WORKSPACE.md.
 
 从源码构建 / Build from source with Rust stable
 

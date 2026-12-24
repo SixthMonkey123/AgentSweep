@@ -8,7 +8,7 @@ AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBu
 
 **[Previous public build 0.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [macOS (Apple silicon)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows read-only preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
 
-## 0.4.0-rc1 · local build
+## 0.4.0-rc2 · local build
 
 Open Tasks for opt-in Codex, WorkBuddy, Antigravity and DeepSeek Harness monitoring. Open Files for multi-folder search, exact copies, similar images, Office text versions and optional FFmpeg video comparison. [Setup and limits](docs/WORKSPACE.md). The links above still point to 0.1. Local packages are in dist.
 
@@ -33,15 +33,17 @@ One 383 MB presentation generated 80 temporary editing directories and 70 PPTX s
 open dist/AgentSweep.app
 ```
 
-To install, copy the built app to Applications. The local build is ad hoc signed and has no Apple notarization. The menu bar icon remains after closing the window. Right-click to quit. Language follows the first preferred system language (Chinese or English). Login launch is optional.
+Finish active tasks. Open the extracted app and choose **Install & open** for both installation and upgrades. The app updates ~/Applications/AgentSweep.app or reuses an existing /Applications/AgentSweep.app. Avoid Finder’s Keep Both. Remove the downloaded copy after installation.
 
-**Windows preview** — Extract the Windows folder, keep all four runtime files together and double-click [AgentSweep.cmd](Windows/AgentSweep.cmd) on Windows with Windows PowerShell 5.1 and script execution permitted. See [Windows guide](Windows/README.md). Tray mode supported. Windows cache folders remain read-only.
+On first migration, settings are backed up in ~/Library/Application Support/AgentSweep/Backups. Monitors and history are merged. Check login launch and re-enable any legacy automatic cleanup that you still want. The legacy assistant moves to Trash after verification. The local build is ad hoc signed and has no Apple notarization. The menu bar icon remains after closing the window. Right-click to quit. Language follows the first preferred system language (Chinese or English). Login launch is optional.
+
+**Windows preview** — Exit from the tray and double-click [Install.cmd](Windows/Install.cmd) in the extracted directory for installation and updates on Windows with Windows PowerShell 5.1 and script execution permitted. See [Windows guide](Windows/README.md). Tray mode supported. Windows cache folders remain read-only.
 
 ## What a number means
 
 The total includes monitored data that cannot be cleaned. Default alerts are 10 GB combined, 5 GB growth per agent in an hour, and less than 50 GB free (decimal GB). They do not impose a write quota. Checks run every ten minutes by default, with earlier rescans after activity. Unfamiliar apps may require manual addition. Exit detection is based on the app process, not a task completion event.
 
-Automatic cleanup is off by default. If enabled separately on a built-in app, it only moves eligible idle desktop caches and old logs to Trash. WorkBuddy PPT is always manual. **Moving to Trash does not immediately free disk space.** See [eligibility, recovery and limitations](SECURITY.md) before relying on cleanup.
+Manual review defaults to Trash. Permanent deletion requires explicit selection and confirmation and cannot be undone. Automatic cleanup is off by default. If enabled separately on a built-in app, it only moves eligible idle desktop caches and old logs to Trash. WorkBuddy PPT is always manual. **Moving to Trash does not immediately free disk space.** See [eligibility, recovery and limitations](SECURITY.md) before relying on cleanup.
 
 ## Project
 

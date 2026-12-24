@@ -4,6 +4,7 @@ project="${0:A:h}"
 cd "$project"
 mkdir -p dist
 work=$(mktemp -d "$project/dist/assembly.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
 product="$work/AgentSweep.app"
 mkdir -p "$product/Contents/MacOS" "$product/Contents/Resources/Rules"
 arch=$(uname -m)
@@ -18,10 +19,11 @@ cp LICENSE Resources/RustNotices.txt Resources/LICENSES.txt Resources/{en,zh}.tx
 cp docs/WORKSPACE.md PRIVACY.md NOTICE.md "$product/Contents/Resources/"
 cp Rules/*.json "$product/Contents/Resources/Rules/"
 codesign --force --sign - "$product"
+codesign --verify --strict --deep "$product"
 if [[ -e dist/AgentSweep.app ]]; then
   mv dist/AgentSweep.app "$work/previous.app"
 fi
 mv "$product" dist/AgentSweep.app
-ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.4.0-rc1-macOS-$arch.zip"
+ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.4.0-rc2-macOS-$arch.zip"
 print "Created dist/AgentSweep.app"
 

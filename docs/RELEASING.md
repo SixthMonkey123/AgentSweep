@@ -9,7 +9,7 @@
 
 ## Candidate packaging
 
-Install Rust stable. Run python3 scripts/notices.py after dependency changes. Run /bin/zsh build.zsh from a clean checkout on an Apple silicon Mac. Use git archive for source distribution so local state and dist are excluded. Build the Windows x64 helper per Windows/README.md. Package both scripts, the launcher, executable, guides and license notices. Publish a SHA-256 manifest alongside downloads. The GitHub workflow builds only. It has no release or deployment privileges.
+Install Rust stable. Run python3 scripts/notices.py after dependency changes. Run /bin/zsh build.zsh from a clean checkout on an Apple silicon Mac. Use git archive for source distribution so local state and dist are excluded. Build the Windows x64 helper per Windows/README.md. Package all Windows scripts, both launchers, AgentSweep.ico, build.txt, the executable, guides and license notices. Increment build.txt and CFBundleVersion together. Resources/Icon.swift generates the ICNS inputs and matching ICO. Publish a SHA-256 manifest alongside downloads. The GitHub workflow builds only. It has no release or deployment privileges.
 
 ## Before public release
 

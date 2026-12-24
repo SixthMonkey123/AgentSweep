@@ -35,21 +35,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var window: NSWindow!
   var item: NSStatusItem!
   func applicationDidFinishLaunching(_ notification: Notification) {
-    if let id = Bundle.main.bundleIdentifier,
-      let other = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: {
-        $0.processIdentifier != getpid()
-      })
-    {
-      other.activate(options: [.activateAllWindows])
-      NSApp.terminate(nil)
-      return
-    }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     if let b = item.button {
       b.image = NSImage(
-        systemSymbolName: "internaldrive", accessibilityDescription: L("AgentSweep", "AgentSweep"))
+        systemSymbolName: "sparkles", accessibilityDescription: L("AgentSweep", "AgentSweep"))
       b.imagePosition = .imageLeading
-      b.toolTip = L("Agent 缓存助手 · 左键查看，右键菜单", "AgentSweep · Click to view, right-click for menu")
+      b.toolTip = L("AgentSweep · 左键查看，右键菜单", "AgentSweep · Click to view, right-click for menu")
       b.target = self
       b.action = #selector(clicked)
       b.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -124,6 +115,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     m.save()
   }
 }
+prepareLaunch()
 let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate

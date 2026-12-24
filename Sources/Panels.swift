@@ -3,6 +3,7 @@ import SwiftUI
 struct Review: View {
   @ObservedObject var m: Model
   @State private var picked = Set<String>()
+  @State private var permanent = false
   @State private var saved = false
   var selected: [Item] { m.current.items.filter { picked.contains($0.id) } }
   func confirm() {
@@ -20,16 +21,25 @@ struct Review: View {
       guard panel.runModal() == .OK, let path = panel.url?.path else { return }
       savedPath = path
     }
-    let title = L("将所选的 \(items.count) 项移至废纸篓？", "Move \(items.count) selected items to Trash?")
-    let note = L(
-      "可从废纸篓恢复。清空废纸篓后才会释放空间。",
-      "Recoverable in Trash until emptied. Moving files alone does not free space.")
+    let title =
+      permanent
+      ? L("永久删除所选的 \(items.count) 项？", "Permanently delete \(items.count) items?")
+      : L("将所选的 \(items.count) 项移至废纸篓？", "Move \(items.count) selected items to Trash?")
+    let note =
+      permanent
+      ? L("跳过废纸篓，无法撤销。", "Bypasses Trash. This cannot be undone.")
+      : L(
+        "可从废纸篓恢复。清空废纸篓后才会释放空间。",
+        "Recoverable in Trash until emptied. Moving files alone does not free space.")
     if ask(
       title, agent.name + " · " + bytes(items.reduce(0) { $0 + $1.mark.size }) + "\n" + note,
-      [L("取消", "Cancel"), L("移入废纸篓", "Move to Trash")]) == 1
+      [
+        L("取消", "Cancel"),
+        permanent ? L("确认永久删除", "Delete permanently") : L("移入废纸篓", "Move to Trash"),
+      ]) == 1
     {
       m.reviewID = nil
-      m.perform(agent, items, false, savedPath)
+      m.perform(agent, items, false, savedPath, permanent: permanent)
     }
   }
   var body: some View {
@@ -94,10 +104,14 @@ struct Review: View {
             "I saved every affected deck and no longer need these versions."), isOn: $saved)
       }
       HStack {
+        Toggle(L("永久删除，跳过废纸篓", "Delete permanently, bypass Trash"), isOn: $permanent)
+          .foregroundStyle(permanent ? Color.red : .secondary)
         Spacer()
         Button(L("取消", "Cancel")) { m.reviewID = nil }.keyboardShortcut(.cancelAction)
-        Button(L("移入废纸篓…", "Move to Trash…")) { confirm() }.buttonStyle(.borderedProminent).tint(
-          sea
+        Button(permanent ? L("永久删除…", "Delete permanently…") : L("移入废纸篓…", "Move to Trash…")) {
+          confirm()
+        }.buttonStyle(.borderedProminent).tint(
+          permanent ? .red : sea
         )
         .disabled(
           selected.filter { $0.kind == .snapshots }.count > 1 || selected.isEmpty

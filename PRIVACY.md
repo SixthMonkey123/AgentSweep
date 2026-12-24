@@ -1,6 +1,6 @@
 # Privacy / 隐私
 
-No analytics, cloud sync, model calls or automatic update service in AgentSweep. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
+No analytics, cloud sync, model calls or automatic update service in AgentSweep. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Migration backups stay under the Backups subfolder until removed manually. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
 
 Only connecting an agent enables task collection. User-level JSON hook settings receive a command pointing at the installed helper. DeepSeek uses a read-only local session log reader. Input may contain chat text, but the board stores only hashed identifiers, source, status, timestamps, working directory and explicitly reported file paths under ~/.agentsweep. Hook records may continue to update while the window or app is closed. Disconnect before uninstalling. Never attach state, private logs or configuration files to issues.
 

@@ -57,6 +57,7 @@ struct Prefs: Codable {
   var ignored: [String] = []
   var history = [String: [Sample]]()
   var log = [String]()
+  var importedAssistant: Bool?
   var recentTrash = [String]()
   var total = 10, growth = 5, low = 50, interval = 10
   var discovery = true
@@ -133,7 +134,7 @@ func roots(_ agent: Agent) -> [Root] {
 func application(_ path: String) -> Agent? {
   guard path.hasSuffix(".app"), let id = Bundle(path: path)?.bundleIdentifier,
     id.range(of: "^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$", options: .regularExpression) != nil,
-    id != Bundle.main.bundleIdentifier
+    !sweepIDs.contains(id), id != Bundle.main.bundleIdentifier
   else { return nil }
   return Agent(
     id: id, name: url(path).deletingPathExtension().lastPathComponent, app: path, mode: 0,

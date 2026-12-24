@@ -15,7 +15,10 @@ func dateLabel(_ d: Date) -> String {
   alert.messageText = title
   alert.informativeText = info
   for action in actions { alert.addButton(withTitle: action) }
-  if actions.count > 1 { alert.buttons.last?.keyEquivalent = "\u{1b}" }
+  if actions.count > 1 {
+    let cancel = actions.firstIndex(of: L("取消", "Cancel")) ?? actions.count - 1
+    alert.buttons[cancel].keyEquivalent = "\u{1b}"
+  }
   return alert.runModal().rawValue - 1000
 }
 final class Model: ObservableObject {
@@ -289,7 +292,8 @@ final class Model: ObservableObject {
       if unloading { appNotice.formUnion(newApps.map(\.id)) }
     }
     save()
-    if !pauseAutomatic(), let a = automatic.first, prefs.agents.contains(where: { $0.id == a.id && $0.mode == 2 }),
+    if !pauseAutomatic(), let a = automatic.first,
+      prefs.agents.contains(where: { $0.id == a.id && $0.mode == 2 }),
       !unloading, !settings, reviewID == nil, let items = data[a.id]?.items
     {
       lastAutomatic[a.id] = now
@@ -297,7 +301,9 @@ final class Model: ObservableObject {
     }
   }
 
-  func perform(_ a: Agent, _ items: [Item], _ auto: Bool, _ original: String?) {
+  func perform(
+    _ a: Agent, _ items: [Item], _ auto: Bool, _ original: String?, permanent: Bool = false
+  ) {
     guard !busy, !items.isEmpty else { return }
     if a.running {
       banner = L("请先保存并退出相关应用", "Save and quit the relevant apps first.")
@@ -305,10 +311,10 @@ final class Model: ObservableObject {
     }
     busy = true
     DispatchQueue.global(qos: .utility).async {
-      let out = clean(a, items, automatic: auto, original: original)
+      let out = clean(a, items, automatic: auto, original: original, permanent: permanent)
       DispatchQueue.main.async {
         self.busy = false
-        let action = L("移入废纸篓", "Moved to Trash")
+        let action = permanent ? L("永久删除", "Permanently deleted") : L("移入废纸篓", "Moved to Trash")
         if !out.trashPaths.isEmpty {
           self.prefs.recentTrash = Array((out.trashPaths + self.prefs.recentTrash).prefix(200))
         }

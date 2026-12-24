@@ -10,13 +10,13 @@
 | WorkBuddy PPTX snapshots | Two newest retained globally. One older snapshot at a time, SHA-256 must match its filename and a separately chosen saved file outside the temporary root | Never |
 | Other monitored paths, custom rules and custom apps | Read-only | Never |
 
-All moves use macOS Trash. Windows has no cleanup action. Built-in roots are recomputed from compiled defaults at cleanup. The app rechecks metadata, activity and open paths and skips changed candidates. The file inspection is a best-effort snapshot. It cannot provide an atomic lock against another process, detect every background task or prove that a document has been saved. Do not use cleanup on untrusted or concurrently modified directories. Media filenames are a grouping hint, not a document ID. The duplicate estimate is not a deletion criterion.
+Automatic cleanup always uses macOS Trash. Manual review defaults to Trash. Selecting permanent deletion and confirming bypasses Trash and recovery. Windows has no cleanup action. Built-in roots are recomputed from compiled defaults at cleanup. The app rechecks metadata, activity and open paths and skips changed candidates. The file inspection is a best-effort snapshot. It cannot provide an atomic lock against another process, detect every background task or prove that a document has been saved. Do not use cleanup on untrusted or concurrently modified directories. Media filenames are a grouping hint, not a document ID. The duplicate estimate is not a deletion criterion.
 
 ## Recovery / 恢复
 
 Stop editing. Open Settings & history → Recovery to locate recently moved items. Use Finder’s Put Back where available. If Finder cannot put it back automatically, restore manually to the original path. Preserve both versions on conflicts. Items already removed from Trash cannot be recovered by this app. Back up important documents separately.
 
-暂停编辑，在「设置与记录 → 恢复文件」定位废纸篓项目。优先选择「放回」，不可用时手动移回原路径。遇到重名请保留两份。助手无法恢复已清空的废纸篓。进程退出不代表文稿一定已保存，素材分组也无法确保不同文稿完全隔离。
+永久删除无法恢复。误移入废纸篓时，暂停编辑，在「设置与记录 → 恢复文件」定位废纸篓项目。优先选择「放回」，不可用时手动移回原路径。遇到重名请保留两份。助手无法恢复已清空的废纸篓。进程退出不代表文稿一定已保存，素材分组也无法确保不同文稿完全隔离。
 
 ## Reporting
 

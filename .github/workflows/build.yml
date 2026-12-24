@@ -16,6 +16,10 @@ jobs:
           persist-credentials: false
       - name: Build local app and archive
         run: /bin/zsh build.zsh
+      - name: Test upgrade and settings migration
+        run: |
+          swiftc -swift-version 5 $(find Sources -name '*.swift' ! -name main.swift) Tests/UpgradeTests.swift -o "$RUNNER_TEMP/test-upgrade"
+          "$RUNNER_TEMP/test-upgrade"
       - name: Check helper and flows
         run: |
           cargo test --manifest-path Engine/Cargo.toml --locked --release
