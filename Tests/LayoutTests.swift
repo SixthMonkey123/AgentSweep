@@ -10,7 +10,33 @@ import SwiftUI
       contentRect: NSRect(x: 50, y: 100, width: 1030, height: 680),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
+    window.title = "AgentSweep"
+    window.isReleasedWhenClosed = false
     WorkspaceView(m: Model(), w: workspace).install(in: window)
+    if CommandLine.arguments.contains("--window-actions") {
+      window.center()
+      window.makeKeyAndOrderFront(nil)
+      func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.65)) }
+      settle()
+      let frame = window.frame
+      window.performZoom(nil)
+      settle()
+      precondition(window.frame != frame, "Zoom")
+      window.performZoom(nil)
+      settle()
+      precondition(window.frame == frame, "Unzoom")
+      window.standardWindowButton(.miniaturizeButton)!.performClick(nil)
+      settle()
+      precondition(window.isMiniaturized, "Minimize")
+      window.deminiaturize(nil)
+      settle()
+      precondition(!window.isMiniaturized && window.isVisible, "Restore")
+      window.standardWindowButton(.closeButton)!.performClick(nil)
+      settle()
+      precondition(!window.isVisible, "Close")
+      print("PASS AppKit zoom, unzoom, minimize, restore and close")
+      return
+    }
     let host = window.contentView!
 
     func controls(_ view: NSView) -> [NSSegmentedControl] {
@@ -49,6 +75,19 @@ import SwiftUI
           }
           let rect = host.convert(nav.bounds, from: nav)
           precondition(nav.selectedSegment == page)
+          let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+          let frames = buttons.map { type -> NSRect in
+            let button = window.standardWindowButton(type)!
+            precondition(button.isEnabled && !button.isHidden)
+            return button.convert(button.bounds, to: nil)
+          }
+          precondition(abs(frames[0].minX - rect.minX) <= 1, "Insets: \(frames) vs \(rect)")
+          precondition(frames[0].maxX < frames[1].minX && frames[1].maxX < frames[2].minX)
+          precondition(
+            frames.allSatisfy {
+              $0.midY == frames[0].midY && $0.minY >= window.contentLayoutRect.maxY
+            })
+          precondition(nav.label(forSegment: 2) == L("磁盘管理", "Disk Management"))
           precondition(host.bounds.contains(rect) && rect.minY > 0 && rect.maxY < 44)
           if let reference { precondition(rect == reference, "Navigation moved on page \(page)") }
           reference = rect

@@ -213,12 +213,21 @@ final class Workspace: ObservableObject {
 struct WorkspaceView: View {
   @ObservedObject var m: Model
   @ObservedObject var w: Workspace
+  var inset: CGFloat = 12
   func install(in window: NSWindow) {
-    let host = NSHostingView(rootView: self)
+    // Let AppKit lay out the traffic lights, including zoom and full-screen transitions.
+    window.toolbarStyle = .unifiedCompact
+    window.toolbar = NSToolbar(identifier: "AgentSweep.main")
+    window.layoutIfNeeded()
+    var content = self
+    if let close = window.standardWindowButton(.closeButton) {
+      content.inset = close.convert(close.bounds, to: nil).minX
+    }
+    let host = NSHostingView(rootView: content)
     // Keep the window constraints independent of the selected page's ideal size.
     host.sizingOptions = []
     window.contentView = host
-    window.contentMinSize = NSSize(width: 925, height: 680)
+    window.contentMinSize = NSSize(width: 925, height: 672)
   }
 
   var body: some View {
@@ -227,8 +236,8 @@ struct WorkspaceView: View {
         Picker("", selection: $w.page) {
           Text(L("缓存监控", "Storage")).tag(0)
           Text(L("任务看板", "Tasks")).tag(1)
-          Text(L("文件搜索", "Files")).tag(2)
-        }.pickerStyle(.segmented).labelsHidden().frame(width: 345)
+          Text(L("磁盘管理", "Disk Management")).tag(2)
+        }.pickerStyle(.segmented).labelsHidden().fixedSize()
         Spacer()
         if w.scanning { ProgressView().controlSize(.small) }
         Button {
@@ -238,7 +247,7 @@ struct WorkspaceView: View {
             L("\(w.tasks.count) 个会话", "\(w.tasks.count) sessions"), systemImage: "rectangle.stack")
         }.buttonStyle(.plain)
       }
-      .padding(.horizontal, 20)
+      .padding(.horizontal, inset)
       .frame(height: 44)
       Divider()
       // Empty states and long lists share the same viewport below the navigation.

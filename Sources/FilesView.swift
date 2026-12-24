@@ -22,6 +22,15 @@ private struct SweepThumb: View {
 }
 struct FilesView: View {
   @ObservedObject var w: Workspace
+  @State private var review: CopyReview?
+  @State private var search: CopyReview.Search?
+  @State private var writer = ""
+  var visibleRows: [ResultFile] {
+    guard w.mode == 1, !writer.isEmpty else { return w.rows }
+    let paths = Set(w.tasks.filter { $0.source == writer }.flatMap(\.outputs))
+    let groups = Set(w.rows.filter { paths.contains($0.path) }.map(\.group))
+    return w.rows.filter { groups.contains($0.group) }
+  }
   var labels: [String] {
     chinese
       ? ["名称与路径", "完全重复", "相似图片", "文档版本", "相似视频", "同期文件"]
@@ -48,7 +57,7 @@ struct FilesView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack {
-        Text(L("文件搜索", "Local files")).font(.title.bold())
+        Text(L("磁盘管理", "Disk Management")).font(.title.bold())
         Spacer()
         Button(L("添加目录…", "Add folders…")) {
           let p = NSOpenPanel()
@@ -99,20 +108,44 @@ struct FilesView: View {
             w.folders.isEmpty)
         }
       }.controlSize(.large)
-      Text(tip).foregroundStyle(.secondary)
+      if w.mode == 1 {
+        HStack {
+          Text(
+            L("本机逐字节核验。点击「复核」选择模型或手动处理。", "Byte-verified locally. Review manually or with a model.")
+          )
+          .foregroundStyle(.secondary)
+          Spacer()
+          Button(L("智能查找…", "Find with AI…")) {
+            search = CopyReview.Search(rows: visibleRows, enabled: w.enabled, tasks: w.tasks)
+          }.disabled(w.scanning || visibleRows.count < 2)
+          Picker(L("写入记录", "Writes"), selection: $writer) {
+            Text(L("全部重复组", "All groups")).tag("")
+            ForEach(w.enabled, id: \.self) { name in Text(name).tag(name) }
+          }.fixedSize().onChange(of: w.enabled) { _, names in
+            if !names.contains(writer) { writer = "" }
+          }
+        }
+      } else {
+        Text(tip).foregroundStyle(.secondary)
+      }
       Divider()
       if w.rows.isEmpty {
         ContentUnavailableView(
           w.info.isEmpty ? L("选择目录，开始查找", "Choose folders to search") : w.info,
           systemImage: "doc.text.magnifyingglass",
-          description: Text(L("仅在本机按需扫描，不移动或删除文件。", "On-demand, local and read-only."))
+          description: Text(
+            L("扫描只在本机进行，不会自动移动或删除文件。", "Local scan. No automatic moves or deletions."))
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         Text(w.info).font(.callout).foregroundStyle(.secondary)
+        let results = visibleRows
+        if results.isEmpty {
+          Text(L("没有匹配此 Agent 写入记录的重复组。", "No matching recorded writes for this agent."))
+        }
         ScrollView {
           LazyVStack(spacing: 8) {
-            ForEach(w.rows) { r in
+            ForEach(results) { r in
               HStack(spacing: 12) {
                 if r.group > 0 { Badge(text: "#\(r.group)", color: sea) }
                 if w.mode == 2 || w.mode == 4 { SweepThumb(path: r.path) }
@@ -128,6 +161,16 @@ struct FilesView: View {
                   Text(
                     Double(r.detail).map { dateLabel(Date(timeIntervalSince1970: $0)) } ?? r.detail
                   ).font(.caption).foregroundStyle(.secondary)
+                }
+                if w.mode == 1 {
+                  Button(L("复核…", "Review…")) {
+                    review = CopyReview(
+                      rows: w.rows.filter { $0.group == r.group }, enabled: w.enabled,
+                      tasks: w.tasks)
+                    if review == nil {
+                      w.info = L("分组不完整，请缩小范围重新扫描。", "Incomplete group. Narrow the search.")
+                    }
+                  }
                 }
                 Button {
                   FinderActions.copy(r.path)
@@ -146,5 +189,25 @@ struct FilesView: View {
         }
       }
     }.padding(24)
+      .sheet(item: $search) { candidates in
+        CopySearchView(search: candidates) { number in
+          search = nil
+          review = CopyReview(
+            rows: w.rows.filter { $0.group == number }, enabled: w.enabled, tasks: w.tasks)
+        }
+      }
+      .sheet(item: $review) { group in
+        CopyReviewView(group: group) { moved, skipped in
+          let remaining = w.rows.filter { !moved.contains($0.path) }
+          let counts = Dictionary(grouping: remaining, by: \.group).mapValues(\.count)
+          w.rows = remaining.filter { counts[$0.group, default: 0] > 1 }
+          w.info = L(
+            "已移入废纸篓 \(moved.count) 份 · 跳过 \(skipped) 份。可从废纸篓放回。",
+            "Moved \(moved.count) to Trash · skipped \(skipped). Restore from Trash.")
+          if skipped > 0 {
+            w.info += L(" 文件已变化、受保护或无法移动，请重新扫描。", " Changed, protected or unavailable. Scan again.")
+          }
+        }
+      }
   }
 }

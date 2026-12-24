@@ -1,0 +1,84 @@
+import AppKit
+import Foundation
+
+// Self-contained fixtures. Model and real Trash/restore checks require explicit flags.
+@main struct DuplicateTests {
+  static func main() async throws {
+    let base = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(
+      UUID().uuidString)
+    try fm.createDirectory(at: base, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: base) }
+    let original = base.appendingPathComponent("private-fixture.txt")
+    let copy = base.appendingPathComponent("private-fixture copy.txt")
+    let data = Data(repeating: 57, count: 1_048_592)
+    try data.write(to: original)
+    try data.write(to: copy)
+    let rows = [original, copy].map {
+      ResultFile(path: $0.path, detail: "SHA-256", size: Int64(data.count), group: 1)
+    }
+    let event = RunInfo(
+      key: "test", source: "Codex", status: "ended", cwd: base.path, time: 1, start: 1,
+      outputs: [copy.path], turn: "test", evidence: "hook")
+    func group() -> CopyReview { CopyReview(rows: rows, enabled: ["Codex"], tasks: [event])! }
+    let g = group()
+    let search = CopyReview.Search(rows: rows, enabled: ["Codex"], tasks: [event])
+    precondition(search.ids == [1] && !search.prompt.contains("fixture"))
+    precondition(search.parse(#"{"keep":2,"reason":"wrong group"}"#) == nil)
+    precondition(search.parse(#"{"keep":1,"reason":"ok"}"#)?.keep == 1)
+    precondition(g.entries[1].writers == ["Codex"])
+    precondition(!g.prompt.contains("private-fixture") && !g.prompt.contains(base.path))
+    precondition(g.prompt.contains("#2 copy=true") && g.prompt.contains("agentWrite=true"))
+    precondition(g.parse(#"{"keep":2,"reason":"ok"}"#)?.keep == 2)
+    for bad in [#"{"keep":9,"reason":"? "}"#, "not JSON", #"{"keep":1,"reason":""}"#] {
+      precondition(g.parse(bad) == nil)
+    }
+    for ids: Set<Int> in [[], [0], [3], [1, 2]] {
+      precondition(g.move(ids) { _ in fatalError("bad selection") }.isEmpty)
+    }
+    precondition(g.move([2]) { _ in throw CocoaError(.fileWriteUnknown) }.isEmpty)
+    precondition(g.move([2]) { precondition($0.path == copy.path) } == [2])
+    print(
+      "PASS metadata, advice bounds, retain one, verified multi-block selection, recycle failure")
+    if CommandLine.arguments.contains("--local-model") {
+      let names = try await LocalReviewer.models()
+      guard let name = names.first else { fatalError("No local model") }
+      let picked = try await LocalReviewer.ask(name, search.prompt)
+      guard let choice = search.parse(picked) else { fatalError("Invalid search reply") }
+      print("PASS Ollama group search: ", choice.keep, choice.reason)
+      let answer = try await LocalReviewer.ask(name, g.prompt)
+      guard let advice = g.parse(answer) else { fatalError("No valid recommendation") }
+      print("PASS Ollama \(name) • keeper \(advice.keep) • \(advice.reason)")
+    }
+    if CommandLine.arguments.contains("--trash-fixture") {
+      var dest: NSURL?
+      let moved = g.move([2]) { u in
+        precondition(u.path == copy.path)
+        try fm.trashItem(at: u, resultingItemURL: &dest)
+      }
+      precondition(
+        moved == [2] && fm.fileExists(atPath: original.path) && !fm.fileExists(atPath: copy.path))
+      try fm.moveItem(at: dest! as URL, to: copy)
+      precondition((try? Data(contentsOf: copy)) == data)
+      print("PASS system Trash and restore of one synthetic file")
+    }
+    let stale = group()
+    var modified = data
+    modified[modified.count - 1] = 0
+    try modified.write(to: copy)
+    func reject(_ g: CopyReview) {
+      precondition(g.move([2]) { _ in fatalError("unexpected move") }.isEmpty)
+    }
+    reject(stale)
+    reject(group())
+    try data.write(to: copy)
+    let outdated = group()
+    try fm.removeItem(at: original)
+    reject(outdated)
+    try fm.createSymbolicLink(at: original, withDestinationURL: copy)
+    reject(group())
+    try fm.removeItem(at: original)
+    try fm.linkItem(at: copy, to: original)
+    reject(group())
+    print("PASS edited, same-size unequal, missing keeper, symbolic link and hard link")
+  }
+}

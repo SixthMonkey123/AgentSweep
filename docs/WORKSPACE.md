@@ -2,7 +2,7 @@
 
 ## 使用
 
-1. Mac 解压后双击 AgentSweep，选「安装并打开」。Windows 解压后双击 Install.cmd。后续升级重复相同步骤。顶部切换缓存、任务和文件。新功能默认不会接入任何 Agent。
+1. Mac 解压后双击 AgentSweep，选「安装并打开」。Windows 解压后双击 Install.cmd。后续升级重复相同步骤。顶部切换缓存监控、任务看板和磁盘管理。新功能默认不会接入任何 Agent。
 2. 在任务看板点选要连接的来源，确认后再开一个会话。Codex 桌面端在设置中审核 Hooks，CLI 用 /hooks 检查并信任自己核对过的命令。其他应用可能需要重启或允许回调。按钮表示配置状态，第一条任务出现后才能确认实际收到事件。
 3. 任务列表每约 4 秒更新，按来源和会话显示最近一轮，最多 256 条。明确要求你处理、本轮结束、失败和中断可触发提醒。权限检查超过 8 秒且未收到后续信号时标为授权结果未知，不催办。原应用仍负责审批。Mac 点击浮窗、Windows 点击托盘通知可回到看板。首次同步不补发，短暂的中间状态可能被合并。应用退出期间不弹窗。
 4. “写入记录”来自部分成功回调里明确给出的本地文件路径，最多 24 个。命令行工具或未提供路径的客户端可能没有记录。“同期文件”按工作目录和本轮时间检索，可能包含其他任务的修改。请先核对范围。暂停 运行、检查权限或等待确认超过 30 分钟无信号会转到「待核实」。按需点击顶部分类过滤。Mac 的 Dock 角标仅统计明确待处理项，关闭窗口后仍可从 Dock 或菜单栏唤回。没有结束事件时，无法保证状态准确。Mac 遇到活跃、待确认、未知或读取异常时暂停新一轮自动清理。先核实，再移出未知项。
@@ -22,13 +22,13 @@
 
 | 模式 | 结果说明 |
 | --- | --- |
-| 完全重复 | 按大小、SHA-256 和逐字节核对，排除硬链接。仅定位或复制路径 |
+| 完全重复 | 按大小、SHA-256 和逐字节核对，排除硬链接。可逐组复核、定位或复制路径 |
 | 相似图片 | JPEG、PNG、BMP、WebP。Δ 是指纹和平均颜色距离，越小越像 |
 | 文档版本 | PPTX、DOCX 按文件名主干或文字相似度分组，text 为近似文字重合度。Δ 列出与基准不同的位置总数和前 10 个位置。PPT 按内部 slide 编号排序，Word 按非空段落。调整顺序可能造成后续位置都变化。未核对图片、样式、宏或嵌入内容 |
 | 相似视频 | MP4、MOV、MKV、WebM、AVI、M4V。FFmpeg 采样前 60 秒，每秒一帧，采样数相差最多一帧且对应画面至少 80% 相近。音频、尾部不参与。相似组可能有误差 |
 | 同期文件 | 从任务进入，仅按修改时间和目录匹配 |
 
-图片、视频和文档的相似度仅用于人工复核。大目录建议先缩小范围。跳过项可能来自权限、格式、损坏或资源限制。所有搜索模式只读，无删除动作。
+图片、视频和文档的相似度仅用于人工复核。大目录建议先缩小范围。跳过项可能来自权限、格式、损坏或资源限制。扫描本身不移动文件。
 
 视频模式需要单独安装可信的 FFmpeg。Mac 支持 /opt/homebrew/bin、/usr/local/bin 或 ~/Library/Application Support/AgentSweep/Tools，Windows 可放在助手同目录或 Program Files/ffmpeg/bin。两端也会检查 PATH 的绝对目录。压缩包不包含 FFmpeg。
 
@@ -38,4 +38,13 @@ Extract and open AgentSweep on Mac or Install.cmd on Windows. Repeat for in-plac
 
 The board shows the latest turn per session. Ended means the turn stopped. Some prompts and failures have no distinct event. Running or waiting sessions go to Unconfirmed after 30 minutes of silence. Permission checks alone do not trigger an alert. The Mac Dock badge counts explicit requests. Enabled Codex monitoring also checks lifecycle metadata in recent local rollouts, sampling at most the first 1 MiB and last 2 MiB. Incomplete or long records can be missed. Return to the client to confirm. Writes lists explicit paths from supported file tools. Related files uses a time window and can include unrelated changes.
 
-Choose **Files**, add folders, pick a mode and press Search. The first 1,000 matches are shown. Scans are local and read-only. Refine large searches. Image groups use perceptual similarity. Document groups use names or text overlap. Δ lists changed positions in slide XML order or nonempty paragraphs, excluding graphics and layout. Optional FFmpeg samples the first minute of video at one frame per second without audio. Install FFmpeg separately on PATH or beside the Windows helper. Compare candidates manually before making decisions.
+Choose **Disk Management**, add folders, pick a mode and press Search. The first 1,000 matches are shown. Scans are local and read-only. Refine large searches. Image groups use perceptual similarity. Document groups use names or text overlap. Δ lists changed positions in slide XML order or nonempty paragraphs, excluding graphics and layout. Optional FFmpeg samples the first minute of video at one frame per second without audio. Install FFmpeg separately on PATH or beside the Windows helper. Compare candidates manually before making decisions.
+
+## 重复文件复核 · Duplicate review
+
+1. 选择「磁盘管理 → 完全重复」，添加需要检查的目录，点「开始查找」。Mac 可按看板中已记录的 Agent 写入路径过滤整组。记录可能不完整，路径命中不证明原件归属。
+2. 点「智能查找」让模型优先推荐一组，也可直接点组内的「复核」。Windows 先选一行，再点「复核选中组」。点击「检测本机 Ollama」后选择已有模型，阅读接收方和完整提示，再决定是否运行。仅连接本机 127.0.0.1:11434，不下载模型。也可以选已接入的看板来源，确认复制后手动粘贴到对应客户端，将返回的 JSON 粘回。任务回调仅接收事件，没有对话调用权限。详见 PRIVACY.md。
+3. 建议和理由仅供参考，模型不会替你勾选。Mac 核对每份的路径、时间和写入记录，勾选要移走的副本，核对清单，再确认移入废纸篓。每组至少保留一份。移动前再查文件身份、修改时间和字节。文件已变、无法确认保留副本或不支持废纸篓时跳过。不要同时修改文件。可在访达废纸篓中放回。相似图片、文档和视频只供比对。Windows 预览版只读，双击定位。
+4. 只比较文件数据，不保证标签、扩展属性、文件引用或项目依赖相同。先确认文件没有被项目引用。移至废纸篓后不一定立即释放空间。
+
+In Disk Management choose Exact and scan selected folders. Find with AI prioritizes a group. Review suggests a keeper. Choose an installed local Ollama model after discovery, inspect the prompt and approve each call. Alternatively copy the prompt manually to an enabled agent and paste its JSON reply. No automatic selections. On Mac verify paths, check individual copies, review the list and confirm the move to Trash. The app checks identity and bytes again and retains at least one copy. Use Finder to restore. Identical data does not establish identical metadata or project dependencies. Avoid concurrent edits. Windows review remains read-only.

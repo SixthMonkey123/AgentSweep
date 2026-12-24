@@ -1,3 +1,8 @@
+# 0.4.0-rc5 · local candidate
+
+- 原生窗口按钮与导航栏对齐。两端入口统一为「磁盘管理」。完全重复可选模型查找、复核。Mac 可手动勾选并确认移入废纸篓，Windows 保持只读。
+- Aligned native Mac title bar and navigation. Disk Management supports optional local model advice and manual agent handoff. Mac rechecks selected copies before moving them to Trash.
+
 # 0.4.0-rc4 · local candidate
 
 - macOS keeps the navigation bar fixed when switching among Storage, Tasks and Files. Empty states fill only the space below the page controls.

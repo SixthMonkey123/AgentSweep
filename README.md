@@ -8,11 +8,11 @@ AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBu
 
 **[Previous public build 0.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [macOS (Apple silicon)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows read-only preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
 
-## 0.4.0-rc4 · local build
+## 0.4.0-rc5 · local build
 
 The Mac app stays in the Dock and menu bar. Click to reopen on the active desktop. Filter tasks by status and check each signal source. Connected Codex monitoring also reads recent local session metadata.
 
-Open Tasks for opt-in Codex, WorkBuddy, Antigravity and DeepSeek Harness monitoring. Open Files for multi-folder search, exact copies, similar images, Office text versions and optional FFmpeg video comparison. [Setup and limits](docs/WORKSPACE.md). The links above still point to 0.1. Local packages are in dist.
+Open Tasks for opt-in Codex, WorkBuddy, Antigravity and DeepSeek Harness monitoring. Open Disk Management for multi-folder search, exact copies, similar images, Office text versions and optional FFmpeg video comparison. Optional model review uses a local Ollama model or an explicit manual handoff. On Mac, review and confirm verified copies to move them to Trash. [Setup and limits](docs/WORKSPACE.md). The links above still point to 0.1. Local packages are in dist.
 
 ## Why this exists
 

@@ -20,6 +20,10 @@ jobs:
         run: |
           swiftc -swift-version 5 $(find Sources -name '*.swift' ! -name main.swift) Tests/UpgradeTests.swift -o "$RUNNER_TEMP/test-upgrade"
           "$RUNNER_TEMP/test-upgrade"
+      - name: Test synthetic duplicate safeguards
+        run: |
+          swiftc -swift-version 5 $(find Sources -name '*.swift' ! -name main.swift) Tests/DuplicateTests.swift -o "$RUNNER_TEMP/test-copies"
+          "$RUNNER_TEMP/test-copies"
       - name: Check helper and flows
         run: |
           cargo test --manifest-path Engine/Cargo.toml --locked --release
@@ -44,3 +48,4 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
             if ($errors) { throw $errors }
           }
+          & ./Tests/Review.ps1

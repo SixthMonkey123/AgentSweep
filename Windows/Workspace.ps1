@@ -7,7 +7,7 @@ $cache = $tabs.TabPages.Add((Get-SweepText '缓存监控' 'Storage'))
 $cache.Controls.Add($list)
 $cache.Controls.Add($bar)
 $board = $tabs.TabPages.Add((Get-SweepText '任务看板' 'Tasks'))
-$files = $tabs.TabPages.Add((Get-SweepText '文件搜索' 'Files'))
+$files = $tabs.TabPages.Add((Get-SweepText '磁盘管理' 'Disk Management'))
 $form.MinimumSize = New-Object Drawing.Size(950,580)
 $form.ClientSize = New-Object Drawing.Size(1100,685)
 $form.Text = 'AgentSweep'
@@ -138,6 +138,7 @@ $filterBox.Add_SelectedIndexChanged({Request-SweepBoard})
 $buttons.Controls.Add($filterBox)
 function Update-SweepBoard($reply) {
     $script:agents=@($reply.enabled)
+    $script:writePaths=@($reply.tasks | ForEach-Object { $_.outputs })
     foreach($src in $actionMap.Keys){
         $actionMap[$src].Text=$(if($script:agents -contains $src){'✓ '}else{'+ '})+$src
     }
@@ -203,7 +204,7 @@ function Open-SweepPath([string]$target) {
 }
 $fileList=New-SweepTable $files @('#',(Get-SweepText '文件名' 'File'),'MB',(Get-SweepText '比对 / 修改时间' 'Detail / Modified'),(Get-SweepText '路径' 'Path')) @(55,230,85,235,480)
 $fileList.Add_DoubleClick({if($fileList.SelectedItems.Count){Open-SweepPath $fileList.SelectedItems[0].Tag}})
-$tools=New-SweepBar $files 156
+$tools=New-SweepBar $files 200
 $rootsBox=New-Object Windows.Forms.ComboBox
 $rootsBox.DropDownStyle='DropDownList'
 $rootsBox.Width=420
@@ -242,6 +243,7 @@ function Start-SweepSearch {
         return
     }
     $rootsBox.SelectedIndex=0
+    Reset-SweepReview
     $fileList.Items.Clear()
     $params=@('scan',[string]$modeBox.SelectedIndex,$searchBox.Text,[string][long]$script:from,[string][long]$script:until)+@($rootsBox.Items)
     $script:scanJob=Invoke-SweepCore $params
@@ -257,6 +259,169 @@ New-SweepAction $tools (Get-SweepText '复制路径' 'Copy path') {
     if ($fileList.SelectedItems.Count){[Windows.Forms.Clipboard]::SetText([string]$fileList.SelectedItems[0].Tag)}
 }
 $tools.SetFlowBreak($tools.Controls[$tools.Controls.Count-1],$true)
+# Only a locally verified group can be reviewed. No model result is treated as a path.
+function Invoke-SweepOllama([string]$route,$payload) {
+    if ($route -notin @('tags','generate')) { throw 'Invalid endpoint' }
+    $req=[Net.HttpWebRequest]::Create("http://127.0.0.1:11434/api/$route")
+    $req.Proxy=$null
+    $req.AllowAutoRedirect=$false
+    $req.UseDefaultCredentials=$false
+    $req.Timeout=3000
+    if ($payload) {
+        $req.Timeout=90000
+        $req.Method='POST'
+        $req.ContentType='application/json'
+        $data=[Text.Encoding]::UTF8.GetBytes(($payload | ConvertTo-Json -Depth 4 -Compress))
+        $req.ContentLength=$data.Length
+        $stream=$req.GetRequestStream()
+        try {$stream.Write($data,0,$data.Length)} finally {$stream.Dispose()}
+    }
+    $response=$req.GetResponse()
+    try {
+        if ([int]$response.StatusCode -ne 200) {throw 'Request refused'}
+        $reader=New-Object IO.StreamReader($response.GetResponseStream(),[Text.Encoding]::UTF8)
+        try {return ($reader.ReadToEnd()|ConvertFrom-Json)} finally {$reader.Dispose()}
+    } finally {$response.Dispose()}
+}
+function Get-SweepModels {
+    foreach ($m in (Invoke-SweepOllama 'tags' $null).models) {
+        if (!$m.remote_model -and !$m.remote_host -and $m.name -notmatch 'cloud' -and $m.name -match '^[a-z0-9._:/-]{1,120}$') {$m.name}
+    }
+}
+function Get-SweepAdvice([string]$text,[int[]]$allowed) {
+    if ($text.Length -gt 8192) {throw 'Invalid reply'}
+    $r=$text|ConvertFrom-Json -ErrorAction Stop
+    if (($r.keep -isnot [int] -and $r.keep -isnot [long]) -or ($r.keep -ne 0 -and $allowed -notcontains $r.keep) -or
+        $r.reason -isnot [string] -or !$r.reason.Trim() -or $r.reason.Length -gt 360 -or $r.reason -match '\p{Cc}') {throw 'Invalid reply'}
+    return $r
+}
+function Get-SweepHints($items) {
+    foreach ($f in $items) {
+        $name=[IO.Path]::GetFileNameWithoutExtension($f.path)
+        [pscustomobject]@{copy=($name -match '(副本|拷贝|copy|duplicate|\([0-9]+\))($|[ _.-])');agentWrite=($script:writePaths -contains $f.path)}
+    }
+}
+function Show-SweepReview([bool]$find) {
+    if (!$script:verifiedRows -or $modeBox.SelectedIndex -ne 1 -or $script:scanJob) {return}
+    $facts=@()
+    $ids=@()
+    $paths=@()
+    if ($find) {
+        foreach ($g in ($script:verifiedRows | Group-Object group)) {
+            if ($g.Count -lt 2) {continue}
+            $id=[int]$g.Name
+            $ids+=$id
+            $items=@(Get-SweepHints $g.Group)
+            $redundant=($g.Count-1)*$g.Group[0].size
+            $facts+="#$id bytes=$redundant copy=$($items.copy -contains $true) agentWrite=$($items.agentWrite -contains $true)"
+        }
+        $purpose=Get-SweepText '选择优先复核的重复组号。优先考虑副本字节总量 bytes 较大、有副本名 copy 或写入记录 agentWrite 的组。' 'Pick one verified duplicate group to review first. Favor large redundant byte counts, copy names or agent writes.'
+    } else {
+        if (!$fileList.SelectedItems.Count){return}
+        $number=$fileList.SelectedItems[0].Text
+        $group=@($script:verifiedRows | Where-Object {$_.group -eq [int]$number})
+        if ($group.Count -lt 2){return}
+        $i=0
+        foreach ($hint in (Get-SweepHints $group)) {
+            $i++
+            $ids+=$i
+            $facts+="#$i copy=$($hint.copy) agentWrite=$($hint.agentWrite)"
+            $paths+="#$i  "+$group[$i-1].path
+        }
+        $purpose=Get-SweepText '文件已逐字节核验相同。根据副本名 copy、写入记录 agentWrite 建议保留一个文件编号。' 'Suggest one byte-identical file to keep based on copy names and recorded agent writes.'
+    }
+    if (!$ids.Count){return}
+    $prompt=$purpose+(Get-SweepText '无法判断填 0。一句话说明理由，只返回 JSON ' 'Use 0 if unsure. Explain briefly. Return only JSON ')+'{"keep":1,"reason":"…"}'+[Environment]::NewLine+($facts -join [Environment]::NewLine)
+    $dialog=New-Object Windows.Forms.Form
+    $dialog.Text=Get-SweepText '智能查找与复核 · 只读' 'Find and review · Read only'
+    $dialog.ClientSize=New-Object Drawing.Size(740,540)
+    $dialog.StartPosition='CenterParent'
+    $dialog.Font=$form.Font
+    $dialog.FormBorderStyle='FixedDialog'
+    $dialog.MaximizeBox=$false
+    $panel=New-SweepBar $dialog 540
+    function Make-SweepTextBox($height,$locked) {
+        $box=New-Object Windows.Forms.TextBox
+        $box.Multiline=$true
+        $box.ScrollBars='Vertical'
+        $box.ReadOnly=$locked
+        $box.Width=695
+        $box.Height=$height
+        $panel.Controls.Add($box)
+        return $box
+    }
+    $localOnly=Make-SweepTextBox 96 $true
+    $localOnly.Text=(Get-SweepText '本机复核区（不发送）。关闭后可双击列表在资源管理器定位。' 'Local only. Double-click a result in Explorer after closing.')+[Environment]::NewLine+($paths -join [Environment]::NewLine)
+    $chooser=New-Object Windows.Forms.ComboBox
+    $chooser.DropDownStyle='DropDownList'
+    $chooser.Width=360
+    $panel.Controls.Add($chooser)
+    foreach ($a in $script:agents){[void]$chooser.Items.Add("Agent: $a")}
+    New-SweepAction $panel (Get-SweepText '检测本机模型' 'Find local models') {
+        try {
+            foreach ($model in Get-SweepModels) {
+                $key="Ollama: $model"
+                if (!$chooser.Items.Contains($key)){[void]$chooser.Items.Add($key)}
+                $chooser.SelectedItem=$key
+            }
+            if ($chooser.SelectedIndex -lt 0){$note.Text='No local models'}
+        } catch {$note.Text='Ollama unavailable'}
+    }
+    $note=Make-SweepTextBox 54 $true
+    $note.Text=Get-SweepText '请选择接收方或检测本机 Ollama。以下为完整提示。' 'Choose a recipient or find local models. Full prompt below.'
+    $preview=Make-SweepTextBox 106 $true
+    $preview.Text=$prompt
+    $inputBox=Make-SweepTextBox 46 $false
+    $outputBox=Make-SweepTextBox 68 $true
+    $chooser.Add_SelectedIndexChanged({
+        $outputBox.Clear()
+        $inputBox.Clear()
+        if ($chooser.Text.StartsWith('Ollama: ')) {
+            $note.Text="$($chooser.Text) · http://127.0.0.1:11434/api/generate"
+        } else {
+            $note.Text=$chooser.Text+(Get-SweepText ' · 剪贴板可能同步，手动粘贴后可能由云端处理。将 JSON 粘贴至下方。' ' · Clipboard sync and cloud processing may apply. Paste JSON below.')
+        }
+    })
+    New-SweepAction $panel (Get-SweepText '同意调用本机模型 / 复制给 Agent' 'Allow local call / copy for Agent') {
+        if ($chooser.SelectedIndex -lt 0){return}
+        if ($chooser.Text.StartsWith('Agent: ')){[Windows.Forms.Clipboard]::SetText($prompt);return}
+        $model=$chooser.Text.Substring(8)
+        try {
+            $dialog.UseWaitCursor=$true
+            if (@(Get-SweepModels) -notcontains $model){throw 'Unavailable'}
+            $payload=@{model=$model;prompt=$prompt;stream=$false;think=$false;format='json';options=@{temperature=0;num_predict=256}}
+            $inputBox.Text=(Invoke-SweepOllama 'generate' $payload).response
+            $readButton.PerformClick()
+        } catch {$outputBox.Text=Get-SweepText '请求未完成，可继续手动核对。' 'Call failed. Review manually.'}
+        finally {$dialog.UseWaitCursor=$false}
+    }
+    New-SweepAction $panel (Get-SweepText '读取建议' 'Read advice') {
+        try {
+            $advice=Get-SweepAdvice $inputBox.Text $ids
+            $prefix=if (!$advice.keep){Get-SweepText '未确定' 'Uncertain'}elseif ($find){Get-SweepText '优先复核组' 'Review group'}else{Get-SweepText '建议保留' 'Keep'}
+            $outputBox.Text="$prefix #$($advice.keep) · $($advice.reason)"
+        } catch {$outputBox.Text=Get-SweepText '无效的建议，请人工复核' 'Invalid advice. Review manually.'}
+    }
+    $readButton=$panel.Controls[$panel.Controls.Count-1]
+    [void]$dialog.ShowDialog($form)
+    $dialog.Dispose()
+}
+New-SweepAction $tools (Get-SweepText '智能查找…' 'Find with AI…') {Show-SweepReview $true}
+$findWithAI=$tools.Controls[$tools.Controls.Count-1]
+New-SweepAction $tools (Get-SweepText '复核选中组…' 'Review group…') {Show-SweepReview $false}
+$reviewGroup=$tools.Controls[$tools.Controls.Count-1]
+$tools.SetFlowBreak($reviewGroup,$true)
+function Reset-SweepReview {
+    $script:verifiedRows=$null
+    $reviewGroup.Enabled=$false
+    $findWithAI.Enabled=$false
+}
+Reset-SweepReview
+$rootsBox.Add_SelectedIndexChanged({Reset-SweepReview})
+$modeBox.Add_SelectedIndexChanged({Reset-SweepReview;$fileList.Items.Clear()})
+$searchBox.Add_TextChanged({Reset-SweepReview})
+$fileList.Add_SelectedIndexChanged({$reviewGroup.Enabled=($null -ne $script:verifiedRows -and $fileList.SelectedItems.Count -gt 0)})
+
 $tools.Controls.Add($summary)
 $tools.SetFlowBreak($summary,$true)
 $tips=New-Object Windows.Forms.Label
@@ -284,9 +449,14 @@ $poll.Add_Tick({
         $reply=Receive-SweepJob $script:scanJob
         $script:scanJob=$null
         foreach($ctl in $tools.Controls){$ctl.Enabled=$true}
+        Reset-SweepReview
         if ($reply.error){$summary.Text=$reply.error}
         else {
             $summary.Text=(Get-SweepText '匹配 / 显示 / 跳过 ' 'Matches / shown / skipped ')+"$($reply.total) / $($reply.rows.Count) / $($reply.skipped)"
+            if ($modeBox.SelectedIndex -eq 1 -and $reply.rows.Count -gt 1){
+                $script:verifiedRows=@($reply.rows)
+                $findWithAI.Enabled=$true
+            }
             $fileList.BeginUpdate()
             foreach($f in $reply.rows) {
                 $row=$fileList.Items.Add([string]$f.group)
