@@ -43,7 +43,7 @@ fn extract(path: &Path, id: &str, modified: u64) -> R<Option<Task>> {
             }
             "turn/start" => {
                 t.start = time;
-                t.turn = d["turn"].to_string();
+                t.turn = token(&d["turn"].to_string());
                 "running"
             }
             "approval/asked" => "waiting",
@@ -59,6 +59,7 @@ fn extract(path: &Path, id: &str, modified: u64) -> R<Option<Task>> {
         };
         t.time = time;
         t.status = state.into();
+        t.evidence = "session".into();
     }
     Ok((t.start > 0).then_some(t))
 }

@@ -50,8 +50,8 @@ function Invoke-SweepCore([string[]]$argv) {
     [void]$p.Start()
     return @{process=$p;output=$p.StandardOutput.ReadToEndAsync()}
 }
-$taskList=New-SweepTable $board @('Agent',(Get-SweepText '状态' 'Status'),(Get-SweepText '更新时间' 'Updated'),(Get-SweepText '工作目录' 'Workspace')) @(155,155,155,580)
-$buttons=New-SweepBar $board 118
+$taskList=New-SweepTable $board @('Agent',(Get-SweepText '状态' 'Status'),(Get-SweepText '更新时间' 'Updated'),(Get-SweepText '依据' 'Signal'),(Get-SweepText '工作目录' 'Workspace')) @(130,142,149,180,445)
+$buttons=New-SweepBar $board 154
 $hint=New-Object Windows.Forms.Label
 $hint.AutoSize=$true
 $hint.Text=Get-SweepText '点击应用名接入，Codex 须审核 Hooks。关闭窗口后从托盘退出。' 'Click an agent to connect. Review hooks in Codex. Quit from tray.'
@@ -64,14 +64,14 @@ $tray.Visible=$true
 $tray.ContextMenuStrip=New-Object Windows.Forms.ContextMenuStrip
 function Show-SweepWindow {$form.Show();$form.WindowState='Normal';$form.Activate()}
 $tray.Add_DoubleClick({Show-SweepWindow})
-$tray.Add_BalloonTipClicked({$tabs.SelectedTab=$board; Show-SweepWindow})
+$tray.Add_BalloonTipClicked({$filterBox.SelectedIndex=0;$tabs.SelectedTab=$board; Show-SweepWindow})
 [void]$tray.ContextMenuStrip.Items.Add((Get-SweepText '打开' 'Show'),$null,{Show-SweepWindow})
 [void]$tray.ContextMenuStrip.Items.Add((Get-SweepText '退出' 'Quit'),$null,{$script:quitting=$true;$form.Close()})
 $form.Add_FormClosing({
     if (!$script:quitting -and $_.CloseReason -eq 'UserClosing') {$_.Cancel=$true;$form.Hide()}
 })
 $actionMap=@{}
-$states=@{running='执行中';waiting='等待确认';checking='权限检查中';verify='请检查授权';ended='本轮结束';failed='执行失败';interrupted='已中断';unknown='状态未知'}
+$states=@{running='执行中';waiting='需要你处理';checking='权限检查中';verify='授权结果未知';ended='本轮结束';failed='执行失败';interrupted='已中断';unknown='状态未知'}
 function Request-SweepBoard([string]$command='board',[string]$agent='') {
     if ($script:boardJob) {return}
     $script:boardJob=Invoke-SweepCore @($command,$agent)
@@ -83,6 +83,7 @@ foreach($source in 'Codex','WorkBuddy','WorkBuddyAI','Antigravity','DeepSeek') {
         $src=$this.Tag
         if ($script:agents -contains $src) { Request-SweepBoard 'disable' $src;return }
         $note=Get-SweepText '合并用户任务回调。请审核后重启会话，卸载或移动前先关闭接入。' 'Merge user hooks. Review and restart sessions. Disconnect before moving or uninstalling.'
+        if ($src -eq 'Codex') {$note+=Get-SweepText '同时从近期本地会话核对轮次起止。' ' Also check recent local session boundaries.'}
         if ($src -eq 'DeepSeek') {$note=Get-SweepText '只读检查近一天的会话日志以提取任务状态。' 'Read recent local session logs for task status.'}
         if ([Windows.Forms.MessageBox]::Show($note,$src,'OKCancel') -eq 'OK') {Request-SweepBoard 'enable' $src}
     }
@@ -128,34 +129,69 @@ New-SweepAction $buttons (Get-SweepText '移出已结束或未知项' 'Dismiss i
     }
 }
 New-SweepAction $buttons (Get-SweepText '退出助手' 'Quit') {$script:quitting=$true;$form.Close()}
+$filterBox=New-Object Windows.Forms.ComboBox
+$filterBox.DropDownStyle='DropDownList'
+$filterBox.Width=164
+$filterBox.Items.AddRange([object[]]@((Get-SweepText '全部' 'All'),(Get-SweepText '需要你处理' 'Needs you'),(Get-SweepText '执行中' 'Active'),(Get-SweepText '待核实' 'Unconfirmed'),(Get-SweepText '已结束' 'Closed')))
+$filterBox.SelectedIndex=0
+$filterBox.Add_SelectedIndexChanged({Request-SweepBoard})
+$buttons.Controls.Add($filterBox)
 function Update-SweepBoard($reply) {
     $script:agents=@($reply.enabled)
     foreach($src in $actionMap.Keys){
         $actionMap[$src].Text=$(if($script:agents -contains $src){'✓ '}else{'+ '})+$src
     }
-    $hint.Text=Get-SweepText '点击应用名切换接入。结束仅代表本轮停止。关闭窗口后驻留托盘。' 'Click to connect or disconnect. Ended means turn ended. Close to tray.'
-    if($reply.skipped){$hint.Text+="  ⚠ $($reply.skipped)"}
+    $counts=@(0,0,0,0,0)
+    $pending=@()
+
     $current=@{}
     $selected=if($taskList.SelectedItems.Count){$taskList.SelectedItems[0].Tag.key}
     $taskList.BeginUpdate()
     $taskList.Items.Clear()
     foreach($t in $reply.tasks){
         $state=Get-SweepText $states[$t.status] $t.status
+        $group=switch ($t.status) {
+            'waiting' {1}
+            'running' {2}
+            'checking' {2}
+            'verify' {3}
+            'unknown' {3}
+            default {4}
+        }
+        $counts[$group]++
+        $id="$($t.key):$($t.turn):$($t.start):$($t.status):$($t.time)"
+        $current[$id]=$true
+        $age=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-$t.time
+        if($script:refreshOnly -and $null -ne $script:lastTasks -and !$script:lastTasks[$id] -and
+            $t.status -in 'waiting','ended','interrupted','failed' -and $age -ge 0 -and $age -lt 60){
+            $pending+="$($t.source) · $state"
+        }
+        if($filterBox.SelectedIndex -gt 0 -and $group -ne $filterBox.SelectedIndex){continue}
+        $signal=switch ([string]$t.evidence) {
+            'session' {Get-SweepText '本地记录' 'Local log'}
+            'stale' {Get-SweepText '30 分钟无更新' 'No update for 30 min'}
+            '' {Get-SweepText '旧版记录' 'Legacy'}
+            default {"Hook · $($t.evidence)"}
+        }
         $row=$taskList.Items.Add($t.source)
         $row.Tag=$t
-        [void]$row.SubItems.Add($state)
+        $row.UseItemStyleForSubItems=$false
+        $cell=$row.SubItems.Add($state)
+        $cell.ForeColor=switch ($group) {
+            1 {[Drawing.Color]::DarkOrange}
+            2 {[Drawing.Color]::RoyalBlue}
+            3 {[Drawing.Color]::DimGray}
+            default {if($t.status -eq 'ended'){[Drawing.Color]::Teal}else{[Drawing.Color]::Firebrick}}
+        }
         [void]$row.SubItems.Add([DateTimeOffset]::FromUnixTimeSeconds($t.time).LocalDateTime.ToString('MM-dd HH:mm:ss'))
+        [void]$row.SubItems.Add($signal)
         [void]$row.SubItems.Add($t.cwd)
         if($t.key -eq $selected){$row.Selected=$true}
-        $id="$($t.key):$($t.start):$($t.status):$($t.time)"
-        $current[$id]=$true
-        if($script:refreshOnly -and $null -ne $script:lastTasks -and !$script:lastTasks[$id] -and
-            $t.status -in 'waiting','ended','interrupted','failed','verify' -and
-            ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()-$t.time) -lt 60){
-            $tray.ShowBalloonTip(6000,'AgentSweep',"$($t.source) · $state",'Info')
-        }
     }
     $taskList.EndUpdate()
+    $hint.Text=(1..4 | ForEach-Object {"$($filterBox.Items[$_]) $($counts[$_])"}) -join '     '
+    if($reply.skipped){$hint.Text+="  ⚠ $($reply.skipped)"}
+    if($pending.Count){$tray.ShowBalloonTip(6000,'AgentSweep',(($pending | Select-Object -First 3) -join ' / '),'Info')}
     $script:lastTasks=$current
 }
 

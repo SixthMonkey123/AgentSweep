@@ -5,13 +5,31 @@ struct RunInfo: Decodable, Identifiable {
   let key, source, status, cwd: String
   let time, start: Int
   let outputs: [String]
+  let turn, evidence: String
+  var group: Int {
+    switch status {
+    case "waiting": return 1
+    case "running", "checking": return 2
+    case "unknown", "verify": return 3
+    default: return 4
+    }
+  }
+  var signal: String {
+    switch evidence {
+    case "session": return L("本地记录", "Local log")
+    case "stale": return L("30 分钟无更新", "No updates for 30 min")
+    case "": return L("旧版记录", "Legacy")
+    default: return L("回调 · ", "Hook · ") + evidence
+    }
+  }
+  var noticeID: String { "\(key)-\(turn)-\(start)-\(status)-\(time)" }
   var id: String { key }
   var name: String { source == "WorkBuddyAI" ? "WorkBuddy AI" : source }
   var label: String {
     switch status {
     case "ended": return L("本轮结束", "Turn ended")
-    case "waiting": return L("等待确认", "Waiting")
-    case "verify": return L("请检查授权", "Check approval")
+    case "waiting": return L("需要你处理", "Needs you")
+    case "verify": return L("授权结果未知", "Approval unconfirmed")
     case "checking": return L("权限检查中", "Checking")
     case "interrupted": return L("已中断", "Interrupted")
     case "failed": return L("执行失败", "Failed")
@@ -21,7 +39,8 @@ struct RunInfo: Decodable, Identifiable {
   }
   var color: Color {
     switch status {
-    case "waiting", "verify", "checking": return .orange
+    case "waiting": return .orange
+    case "checking": return .blue
     case "failed", "interrupted": return .red
     case "running": return .blue
     case "ended": return sea
@@ -46,6 +65,15 @@ struct EngineReply: Decodable {
 let agents = ["Codex", "WorkBuddy", "WorkBuddyAI", "Antigravity", "DeepSeek"]
 final class Workspace: ObservableObject {
   @Published var page = 0
+  @Published var filter = 0
+  var badge: ((Int) -> Void)?
+  var filtered: [RunInfo] { filter == 0 ? tasks : tasks.filter { $0.group == filter } }
+  var groups: [String] {
+    [
+      L("全部", "All"), L("需要你处理", "Needs you"), L("执行中", "Active"), L("待核实", "Unconfirmed"),
+      L("已结束", "Closed"),
+    ]
+  }
   @Published var tasks = [RunInfo]()
   @Published var enabled = [String]()
   @Published var problem = ""
@@ -103,21 +131,19 @@ final class Workspace: ObservableObject {
         r.error ?? ((r.skipped ?? 0) > 0 ? L("部分会话无法解析", "Some sessions unreadable") : "")
       guard let list = r.tasks else { return }
       self.enabled = r.enabled ?? []
-      let tokens = Set(list.map { "\($0.key)-\($0.start)-\($0.status)-\($0.time)" })
       let fresh = list.filter { t in
-        ["waiting", "ended", "failed", "interrupted", "verify"].contains(t.status)
-          && !self.notices.contains("\(t.key)-\(t.start)-\(t.status)-\(t.time)")
-          && Int(Date().timeIntervalSince1970) - t.time < 60
+        ["waiting", "ended", "failed", "interrupted"].contains(t.status)
+          && !self.notices.contains(t.noticeID)
+          && (0..<60).contains(Int(Date().timeIntervalSince1970) - t.time)
       }
       if self.initialized && args.first == "board", let t = fresh.first {
-        self.notify?("\(t.name) · \(t.label)" + (fresh.count > 1 ? "  +\(fresh.count-1)" : ""))
+        let context = t.folder.isEmpty || t.cwd.isEmpty ? "" : " · " + String(t.folder.prefix(22))
+        self.notify?(
+          "\(t.name) · \(t.label)" + context + (fresh.count > 1 ? "  +\(fresh.count-1)" : ""))
       }
-      self.notices = tokens
-      self.tasks = list.sorted {
-        (["waiting", "verify"].contains($0.status) ? 0 : 1, -$0.time) < (
-          ["waiting", "verify"].contains($1.status) ? 0 : 1, -$1.time
-        )
-      }
+      self.notices = Set(list.map(\.noticeID))
+      self.tasks = list
+      self.badge?(list.filter { $0.group == 1 }.count)
       self.initialized = true
     }
   }
@@ -133,7 +159,10 @@ final class Workspace: ObservableObject {
     if on
       || ask(
         agent,
-        explain + "\n"
+        explain
+          + (agent == "Codex"
+            ? L("同时从近期本地会话核对轮次起止。", "Also check recent local sessions for turn boundaries.") : "")
+          + "\n"
           + L(
             "本地记录状态、时间、工作目录、文件写入路径和会话摘要 ID，不保存对话。",
             "Stores status, time, folder, write paths and hashed ID locally. No chat text."),
@@ -218,8 +247,8 @@ struct WorkspaceView: View {
       }
       Text(
         L(
-          "选择要接入的应用。结束仅表示本轮停止，沙箱审批可能没有回调。",
-          "Choose apps to connect. Ended means the turn stopped. Some approvals emit no events.")
+          "勾选表示已配置，收到信号后才显示任务。本轮结束不代表任务成功。",
+          "Checks indicate configuration. Ended means the turn stopped.")
       ).foregroundStyle(.secondary)
       HStack {
         ForEach(agents, id: \.self) { a in
@@ -233,7 +262,12 @@ struct WorkspaceView: View {
         }
       }
       if !w.problem.isEmpty { Text(w.problem).foregroundStyle(.orange) }
-      Divider()
+      Picker("", selection: $w.filter) {
+        ForEach(w.groups.indices, id: \.self) { idx in
+          let count = idx == 0 ? w.tasks.count : w.tasks.filter { $0.group == idx }.count
+          Text("\(w.groups[idx])  \(count)").tag(idx)
+        }
+      }.pickerStyle(.segmented).labelsHidden()
       if w.tasks.isEmpty {
         ContentUnavailableView(
           L("等待新任务", "Waiting for tasks"), systemImage: "bell.badge",
@@ -241,17 +275,30 @@ struct WorkspaceView: View {
             L(
               "接入后在原应用开启新会话。Codex 需要审核 Hooks。",
               "Start a new session after connecting. Review hooks in Codex.")))
+      } else if w.filtered.isEmpty {
+        ContentUnavailableView(L("这个分类暂无任务", "No tasks here"), systemImage: "checkmark.circle")
       } else {
         ScrollView {
           LazyVStack(spacing: 10) {
-            ForEach(w.tasks) { t in
+            ForEach(w.filtered) { t in
               HStack(spacing: 14) {
-                Circle().fill(t.color).frame(width: 10, height: 10)
+                Image(
+                  systemName: [
+                    "waiting": "hand.raised.fill", "failed": "exclamationmark.circle.fill",
+                    "ended": "checkmark.circle.fill", "interrupted": "stop.circle",
+                    "checking": "clock", "running": "play.circle.fill",
+                  ][t.status] ?? "questionmark.circle"
+                )
+                .foregroundStyle(t.color).font(.title3).frame(width: 22)
                 VStack(alignment: .leading, spacing: 5) {
                   Text(t.name + " · " + (t.cwd.isEmpty ? String(t.key.prefix(7)) : t.folder)).font(
-                    .headline)
-                  Text(dateLabel(Date(timeIntervalSince1970: Double(t.time))) + "   " + t.cwd)
-                    .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(t.cwd)
+                    .headline
+                  ).lineLimit(1).truncationMode(.middle)
+                  Text(
+                    t.signal + "  ·  " + dateLabel(Date(timeIntervalSince1970: Double(t.time)))
+                      + "   " + t.cwd
+                  )
+                  .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(t.cwd)
                 }
                 Spacer()
                 Badge(text: t.label, color: t.color)

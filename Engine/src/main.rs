@@ -74,6 +74,8 @@ struct Task {
     time: u64,
     status: String,
     #[serde(default)]
+    evidence: String,
+    #[serde(default)]
     outputs: Vec<String>,
 }
 #[derive(Default, Serialize, Deserialize)]
@@ -121,7 +123,17 @@ impl State {
             start: time,
             ..Default::default()
         });
-        let begins = event == "UserPromptSubmit";
+        let begins = event == "UserPromptSubmit"
+            || (event == "PreInvocation"
+                && (task.status.is_empty()
+                    || matches!(
+                        task.status.as_str(),
+                        "ended" | "interrupted" | "failed" | "unknown"
+                    )
+                    || (!turn.is_empty() && task.turn != turn)));
+        if begins && !turn.is_empty() && task.turn == turn {
+            return;
+        }
         let end = matches!(event, "Stop" | "Interrupt" | "Failed" | "SessionEnd");
         let closed = matches!(
             task.status.as_str(),
@@ -174,6 +186,16 @@ impl State {
                 }
             }
         }
+        let reason =
+            get(&["terminationReason", "termination_reason", "status"]).to_ascii_lowercase();
+        let error = match &v["error"] {
+            V::Null | V::Bool(false) => false,
+            V::Number(n) => n.as_i64() != Some(0),
+            V::String(s) => !matches!(s.trim(), "" | "null" | "false"),
+            V::Object(o) => !o.is_empty(),
+            V::Array(a) => !a.is_empty(),
+            _ => true,
+        };
         let status = match event {
             "PermissionRequest" => "checking",
             "Notification"
@@ -194,7 +216,49 @@ impl State {
             }
             "PreInvocation" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse"
             | "PostToolUseFailure" => "running",
-            "Stop" if !v["error"].is_null() || v["status"] == "failed" => "failed",
+            "Stop"
+                if matches!(
+                    reason.as_str(),
+                    "user_canceled"
+                        | "user_cancelled"
+                        | "aborted"
+                        | "interrupted"
+                        | "canceled"
+                        | "cancelled"
+                ) =>
+            {
+                "interrupted"
+            }
+            "Stop"
+                if matches!(
+                    reason.as_str(),
+                    "error"
+                        | "failed"
+                        | "max_invocations"
+                        | "max_forced_invocations"
+                        | "max_token_budget_exceeded"
+                ) =>
+            {
+                "failed"
+            }
+            "Stop" if error && reason.is_empty() => "failed",
+            "Stop"
+                if !reason.is_empty()
+                    && !matches!(
+                        reason.as_str(),
+                        "completed"
+                            | "success"
+                            | "succeeded"
+                            | "ended"
+                            | "no_tool_call"
+                            | "terminal_step_type"
+                            | "terminal_custom_hook"
+                            | "injected_response"
+                            | "stop"
+                    ) =>
+            {
+                "unknown"
+            }
             "Stop" => "ended",
             "Failed" => "failed",
             "Interrupt" => "interrupted",
@@ -207,6 +271,8 @@ impl State {
         }
         task.time = time;
         task.status = status.into();
+        // Only event names in the allowlist above can reach persistence.
+        task.evidence = event.into();
         if let Some(i) = old {
             self.tasks[i] = task
         } else {
@@ -325,6 +391,7 @@ fn adjust(source: &str, enable: bool) -> R<()> {
     }
     write_private(&path, &serde_json::to_vec_pretty(&v)?)
 }
+mod codex;
 mod deepseek;
 mod files;
 fn run(args: &[String]) -> R<V> {
@@ -355,12 +422,23 @@ fn run(args: &[String]) -> R<V> {
             } else {
                 state.tasks.retain(|t| t.source != source);
                 if source == "DeepSeek" {
-                    state.seen.clear()
+                    state.seen.retain(|k, _| k.starts_with("cx"))
+                } else if source == "Codex" {
+                    state.seen.retain(|k, _| !k.starts_with("cx"))
                 }
             }
             state.save()?
         }
         "dismiss" => {
+            if let Some(t) = state
+                .tasks
+                .iter()
+                .find(|t| t.key == source && t.source == "Codex")
+            {
+                state
+                    .seen
+                    .insert(format!("cxdismiss-{}-{}", t.key, t.turn), now());
+            }
             state.tasks.retain(|t| t.key != source);
             state.save()?
         }
@@ -369,9 +447,31 @@ fn run(args: &[String]) -> R<V> {
     }
     drop(_l);
     let mut skipped = 0;
+    if state.enabled.iter().any(|s| s == "Codex") {
+        match codex::changes(&state) {
+            Ok(changes) if !changes.is_empty() => {
+                let _guard = lock()?;
+                state = State::read()?;
+                if state.enabled.iter().any(|s| s == "Codex") {
+                    for (id, time, task) in changes {
+                        if let Some((prefix, _)) = id.split_once('-') {
+                            state.seen.retain(|k, _| !k.starts_with(prefix))
+                        }
+                        state.seen.insert(id, time);
+                        if let Some(t) = task {
+                            codex::merge(&mut state, t)
+                        }
+                    }
+                    state.save()?
+                }
+            }
+            Err(_) => skipped += 1,
+            _ => {}
+        }
+    }
     if state.enabled.iter().any(|s| s == "DeepSeek") {
         let (changes, errors) = deepseek::read(&state)?;
-        skipped = errors;
+        skipped += errors;
         if !changes.is_empty() {
             let _l = lock()?;
             state = State::read()?;
@@ -392,12 +492,24 @@ fn run(args: &[String]) -> R<V> {
     }
     for t in &mut state.tasks {
         let age = now().saturating_sub(t.time);
-        if matches!(t.status.as_str(), "running" | "checking") && age > 1800 {
-            t.status = "unknown".into()
+        if matches!(t.status.as_str(), "running" | "checking" | "waiting") && age > 1800 {
+            t.status = "unknown".into();
+            t.evidence = "stale".into()
         } else if t.status == "checking" && age > 8 {
             t.status = "verify".into()
         }
     }
+    state.tasks.sort_by_key(|t| {
+        (
+            match t.status.as_str() {
+                "waiting" => 0,
+                "running" | "checking" => 1,
+                "verify" | "unknown" => 2,
+                _ => 3,
+            },
+            std::cmp::Reverse(t.time),
+        )
+    });
     Ok(json!({"tasks":state.tasks,"enabled":state.enabled,"skipped":skipped}))
 }
 fn main() {

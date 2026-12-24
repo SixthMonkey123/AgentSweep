@@ -14,10 +14,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       contentRect: NSRect(x: rect.maxX - 364, y: rect.maxY - 105, width: 348, height: 88),
       styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
     panel.level = .floating
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.contentView = NSHostingView(
       rootView: Button { [weak self] in
+        self?.workspace.filter = 0
         self?.workspace.page = 1
         self?.toast?.orderOut(nil)
         self?.show()
@@ -51,6 +53,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     )
     window.title = L("AgentSweep", "AgentSweep")
     window.isReleasedWhenClosed = false
+    window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     window.contentView = NSHostingView(rootView: WorkspaceView(m: m, w: workspace))
     window.center()
     window.setFrameAutosaveName("CacheWindow")
@@ -62,7 +65,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       withTitle: L("关闭窗口", "Close window"), action: #selector(NSWindow.performClose(_:)),
       keyEquivalent: "w")
     submenu.addItem(
-      withTitle: L("退出缓存助手", "Quit AgentSweep"), action: #selector(NSApplication.terminate(_:)),
+      withTitle: L("退出 AgentSweep", "Quit AgentSweep"),
+      action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     let appMenu = NSMenuItem()
     appMenu.submenu = submenu
@@ -71,12 +75,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let launch = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(
       forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
     if launch != keyAELaunchedAsLogInItem { show() }
+    workspace.badge = { count in NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil }
     workspace.notify = { [weak self] in self?.notify($0) }
     m.pauseAutomatic = { [weak self] in self?.workspace.protect ?? true }
     workspace.start()
     m.start()
   }
   @objc func show() {
+    if window.isMiniaturized { window.deminiaturize(nil) }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
   }
@@ -84,7 +90,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     if NSApp.currentEvent?.type == .rightMouseUp {
       let menu = NSMenu()
       for (name, action) in [
-        (L("打开缓存助手", "Open AgentSweep"), #selector(show)), (L("重新扫描", "Rescan"), #selector(rescan)),
+        (L("打开 AgentSweep", "Open AgentSweep"), #selector(show)),
+        (L("重新扫描", "Rescan"), #selector(rescan)),
         (L("设置与记录", "Settings & history"), #selector(options)), (L("退出", "Quit"), #selector(quit)),
       ] {
         let entry = menu.addItem(withTitle: name, action: action, keyEquivalent: "")
@@ -119,5 +126,5 @@ prepareLaunch()
 let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate
-app.setActivationPolicy(.accessory)
+app.setActivationPolicy(.regular)
 app.run()

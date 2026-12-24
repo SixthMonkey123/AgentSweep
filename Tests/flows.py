@@ -42,6 +42,58 @@ class Flows(unittest.TestCase):
             self.call('disable',name)
             self.assertEqual(json.loads(f.read_text()),base)
             self.assertEqual(get(),[])
+    def test_stop_reason_and_waiting_expiry(self):
+        self.call('enable','Antigravity')
+        def send(name,**extra):
+            self.call('hook','Antigravity',data=dict(hookEventName=name,conversationId="main",**extra))
+        def status():
+            return self.call('board')['tasks'][0]['status']
+        for i,(payload,expected) in enumerate([
+            (dict(error=""),'ended'),(dict(error=False),'ended'),(dict(error={}), 'ended'),
+            (dict(terminationReason='USER_CANCELED',error='canceled'),'interrupted'),
+            (dict(terminationReason='NO_TOOL_CALL',error=''),'ended'),
+            (dict(terminationReason='ERROR'),'failed'),(dict(error='failure'),'failed'),
+            (dict(terminationReason='OTHER'),'unknown')]):
+            send('PreInvocation',turnId=str(i))
+            send('Stop',turnId=str(i),**payload)
+            self.assertEqual(status(),expected)
+        send('PreInvocation',turnId='new')
+        send('Stop',turnId='1')
+        self.assertEqual(status(),'running')
+        send('PreToolUse',toolName='AskUserQuestion')
+        self.assertEqual(status(),'waiting')
+        path=self.home/'.agentsweep/tasks.json'
+        obj=json.loads(path.read_text())
+        obj['tasks'][0]['time']-=1801
+        path.write_text(json.dumps(obj))
+        self.assertEqual(status(),'unknown')
+        send('Stop',turnId='new')
+        self.assertEqual(status(),'ended')
+
+    def test_local_codex(self):
+        f=self.home/'.codex/sessions/2026/12/22/rollout-test.jsonl'
+        f.parent.mkdir(parents=True)
+        def append(kind,**payload):
+            with f.open('a') as h:
+                h.write(json.dumps(dict(type=kind,payload=payload))+'\n')
+        stamp=int(time.time())
+        append('session_meta',id='main',source='vscode',cwd=str(self.home))
+        append('event_msg',type='task_started',turn_id='a',started_at=stamp)
+        self.assertEqual(self.call('board')['tasks'],[])
+        self.assertEqual(self.call('enable','Codex')['tasks'][0]['status'],'running')
+        self.call('hook','Codex',data=dict(session_id='main',turn_id='a',hook_event_name='PreToolUse',tool_name='request_user_input'))
+        append('event_msg',type='token_count')
+        self.assertEqual(self.call('board')['tasks'][0]['status'],'waiting')
+        append('event_msg',type='task_complete',turn_id='a',started_at=stamp,completed_at=stamp,last_agent_message='PRIVATE')
+        t,=self.call('board')['tasks']
+        self.assertEqual((t['status'],t['evidence']),('ended','session'))
+        self.assertNotIn('PRIVATE',(self.home/'.agentsweep/tasks.json').read_text())
+        self.call('dismiss',t['key'])
+        append('event_msg',type='token_count')
+        self.assertEqual(self.call('board')['tasks'],[])
+        self.call('disable','Codex')
+        self.assertEqual(self.call('board')['tasks'],[])
+
     def test_deepseek(self):
         f=self.home/'.dsh/sessions/example/session.v1.jsonl'
         f.parent.mkdir(parents=True)

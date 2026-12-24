@@ -2,8 +2,8 @@
 
 No analytics, cloud sync, model calls or automatic update service in AgentSweep. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Migration backups stay under the Backups subfolder until removed manually. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
 
-Only connecting an agent enables task collection. User-level JSON hook settings receive a command pointing at the installed helper. DeepSeek uses a read-only local session log reader. Input may contain chat text, but the board stores only hashed identifiers, source, status, timestamps, working directory and explicitly reported file paths under ~/.agentsweep. Hook records may continue to update while the window or app is closed. Disconnect before uninstalling. Never attach state, private logs or configuration files to issues.
+Only connecting an agent enables task collection. User-level JSON hook settings receive a command pointing at the installed helper. DeepSeek and enabled Codex monitoring read recent local session logs for lifecycle metadata. Disconnect to stop this check. Input may contain chat text, but the board stores only hashed identifiers, source, status, timestamps, working directory and explicitly reported file paths under ~/.agentsweep. Hook records may continue to update while the window or app is closed. Disconnect before uninstalling. Never attach state, private logs or configuration files to issues.
 
 仅在本机工作。无遥测、云同步、模型调用和自动升级。Mac 缓存历史和设置保存在 ~/Library/Application Support/AgentSweep。Windows 的目录选择仅在内存。文件搜索按需执行，不保留搜索索引。系统可能缓存缩略图。视频模式调用单独安装的 FFmpeg。
 
-仅在逐项确认接入后才收集任务。回调写入用户级 JSON 设置，DeepSeek 使用本地只读日志。输入可能含有正文，但 ~/.agentsweep 中仅保留来源、会话和轮次摘要 ID、时间、状态、工作目录及受支持工具报告的文件路径。窗口或应用关闭后，已安装的回调仍可更新记录。卸载前关闭接入，避免公开上传状态文件、日志或配置。
+仅在逐项确认接入后才收集任务。回调写入用户级 JSON 设置，已启用的 Codex 和 DeepSeek 会只读检查近期本地会话日志中的状态信息。关闭接入即停止检查。输入可能含有正文，但 ~/.agentsweep 中仅保留来源、会话和轮次摘要 ID、时间、状态、工作目录及受支持工具报告的文件路径。窗口或应用关闭后，已安装的回调仍可更新记录。卸载前关闭接入，避免公开上传状态文件、日志或配置。

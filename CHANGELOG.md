@@ -1,3 +1,10 @@
+# 0.4.0-rc3 · local candidate
+
+- Flat icon, Mac Dock presence, current desktop reopening and attention badge.
+- Task filters, signal provenance, approval expiry and stop reason handling on both platforms.
+- Enabled Codex monitoring also checks local turn boundaries. No third-party login.
+- 双端更新扁平图标和任务分类，Mac 支持 Dock 唤回，已接入的 Codex 会在本机核对轮次。
+
 # 0.4.0-rc2 · local candidate
 
 - New robot icon, single-instance launch and in-place updates on both platforms.
