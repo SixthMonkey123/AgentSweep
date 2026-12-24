@@ -24,6 +24,6 @@ if [[ -e dist/AgentSweep.app ]]; then
   mv dist/AgentSweep.app "$work/previous.app"
 fi
 mv "$product" dist/AgentSweep.app
-ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.4.0-rc3-macOS-$arch.zip"
+ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.4.0-rc4-macOS-$arch.zip"
 print "Created dist/AgentSweep.app"
 

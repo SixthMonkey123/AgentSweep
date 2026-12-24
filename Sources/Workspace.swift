@@ -213,6 +213,14 @@ final class Workspace: ObservableObject {
 struct WorkspaceView: View {
   @ObservedObject var m: Model
   @ObservedObject var w: Workspace
+  func install(in window: NSWindow) {
+    let host = NSHostingView(rootView: self)
+    // Keep the window constraints independent of the selected page's ideal size.
+    host.sizingOptions = []
+    window.contentView = host
+    window.contentMinSize = NSSize(width: 925, height: 680)
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       HStack {
@@ -229,15 +237,28 @@ struct WorkspaceView: View {
           Label(
             L("\(w.tasks.count) 个会话", "\(w.tasks.count) sessions"), systemImage: "rectangle.stack")
         }.buttonStyle(.plain)
-      }.padding(.horizontal, 20).padding(.vertical, 10)
-      Divider()
-      switch w.page {
-      case 1: taskView
-      case 2: FilesView(w: w)
-      default: Dashboard(m: m)
       }
-    }.frame(minWidth: 925, minHeight: 680).tint(sea)
+      .padding(.horizontal, 20)
+      .frame(height: 44)
+      Divider()
+      // Empty states and long lists share the same viewport below the navigation.
+      pageContent
+        .frame(
+          minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+          alignment: .topLeading
+        )
+        .clipped()
+    }.tint(sea)
   }
+
+  @ViewBuilder private var pageContent: some View {
+    switch w.page {
+    case 1: taskView
+    case 2: FilesView(w: w)
+    default: Dashboard(m: m)
+    }
+  }
+
   var taskView: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack {
@@ -274,9 +295,12 @@ struct WorkspaceView: View {
           description: Text(
             L(
               "接入后在原应用开启新会话。Codex 需要审核 Hooks。",
-              "Start a new session after connecting. Review hooks in Codex.")))
+              "Start a new session after connecting. Review hooks in Codex."))
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if w.filtered.isEmpty {
         ContentUnavailableView(L("这个分类暂无任务", "No tasks here"), systemImage: "checkmark.circle")
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         ScrollView {
           LazyVStack(spacing: 10) {

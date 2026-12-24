@@ -8,7 +8,7 @@
 
 **[旧版 0.1 下载](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [Mac（Apple 芯片）](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows 只读预览](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
 
-## 0.4.0-rc3 本地构建
+## 0.4.0-rc4 本地构建
 
 Mac 版常驻 Dock 和菜单栏，点击图标在当前桌面唤回。看板可按待处理、执行中、待核实和已结束筛选，并标明信息来源。启用 Codex 后也会只读核对近期本地会话状态。
 

@@ -1,3 +1,8 @@
+# 0.4.0-rc4 · local candidate
+
+- macOS keeps the navigation bar fixed when switching among Storage, Tasks and Files. Empty states fill only the space below the page controls.
+- Mac 版修复页面切换时导航栏偏移、顶部遮挡和搜索页大块空白。Windows 沿用原生标签页布局，本次只更新安装包版本。
+
 # 0.4.0-rc3 · local candidate
 
 - Flat icon, Mac Dock presence, current desktop reopening and attention badge.

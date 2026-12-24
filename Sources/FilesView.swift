@@ -105,7 +105,9 @@ struct FilesView: View {
         ContentUnavailableView(
           w.info.isEmpty ? L("选择目录，开始查找", "Choose folders to search") : w.info,
           systemImage: "doc.text.magnifyingglass",
-          description: Text(L("仅在本机按需扫描，不移动或删除文件。", "On-demand, local and read-only.")))
+          description: Text(L("仅在本机按需扫描，不移动或删除文件。", "On-demand, local and read-only."))
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         Text(w.info).font(.callout).foregroundStyle(.secondary)
         ScrollView {

@@ -143,10 +143,11 @@ struct Dashboard: View {
         bottom
       }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity).background(
         Color(nsColor: .windowBackgroundColor))
-    }.frame(minWidth: 990, minHeight: 660)
-      .sheet(isPresented: $m.settings) { PreferencesView(m: m) }
-      .sheet(isPresented: Binding(get: { m.reviewID != nil }, set: { if !$0 { m.reviewID = nil } }))
-    { Review(m: m) }
+    }
+    .sheet(isPresented: $m.settings) { PreferencesView(m: m) }
+    .sheet(isPresented: Binding(get: { m.reviewID != nil }, set: { if !$0 { m.reviewID = nil } })) {
+      Review(m: m)
+    }
   }
   var top: some View {
     HStack {

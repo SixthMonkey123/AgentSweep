@@ -54,7 +54,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     window.title = L("AgentSweep", "AgentSweep")
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-    window.contentView = NSHostingView(rootView: WorkspaceView(m: m, w: workspace))
+    WorkspaceView(m: m, w: workspace).install(in: window)
     window.center()
     window.setFrameAutosaveName("CacheWindow")
     m.status = { [weak self] str in self?.item.button?.title = " " + str }
