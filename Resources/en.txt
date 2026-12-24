@@ -3,3 +3,4 @@ Open the menu bar item. Click a row for Finder or right-click to copy a path. Us
 By default, review after exit. Reviewable size is not guaranteed free space. Only supported idle caches (24h) and old logs (7 days) can use opt-in Auto Trash.
 WorkBuddy slides are grouped by session and media filenames. Two newest sets per group are protected. More than one deck can share media. The two newest snapshots are protected globally. Review one older snapshot at a time with a byte-identical external saved deck. Changes younger than 30 minutes are protected. PPT files never use Auto Trash.
 In Settings, reveal recent items in Trash. Choose Put Back if available, or drag files back to their original folder. Check before emptying Trash. History stays on this Mac.
+Connect agents in Tasks. Disconnect before moving or uninstalling. Files is read-only. Video needs a separate FFmpeg installation.

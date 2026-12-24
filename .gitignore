@@ -11,3 +11,5 @@ dist/
 *.pem
 *.key
 state.json
+/Engine/target/
+/Windows/agentsweep-core.exe

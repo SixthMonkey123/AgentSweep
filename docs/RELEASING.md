@@ -5,11 +5,11 @@
 - Sources/Targets.swift and Policy.swift define built-in paths, community discovery and presentation safeguards.
 - Sources/Scanner.swift calculates allocated sizes and rechecks moves. Model.swift owns local history, app lifecycle and scheduling.
 - Sources/Dashboard.swift, Panels.swift, FinderActions.swift and main.swift implement the bilingual macOS app.
-- Resources includes both MIT notices. Rules contains the community catalog. Windows is a standalone read-only preview.
+- Resources includes both MIT notices. Rules contains the community catalog. Engine is the Rust helper shared by both frontends. Windows cache inspection stays read-only.
 
 ## Candidate packaging
 
-Run /bin/zsh build.zsh from a clean checkout on an Apple silicon Mac. Use git archive for source distribution so local state and dist are excluded. Package the Windows folder with its launcher, guide and the project license. Publish a SHA-256 manifest alongside downloads. The GitHub workflow builds only. It has no release or deployment privileges.
+Install Rust stable. Run python3 scripts/notices.py after dependency changes. Run /bin/zsh build.zsh from a clean checkout on an Apple silicon Mac. Use git archive for source distribution so local state and dist are excluded. Build the Windows x64 helper per Windows/README.md. Package both scripts, the launcher, executable, guides and license notices. Publish a SHA-256 manifest alongside downloads. The GitHub workflow builds only. It has no release or deployment privileges.
 
 ## Before public release
 

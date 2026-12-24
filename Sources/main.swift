@@ -5,6 +5,33 @@ import UniformTypeIdentifiers
 
 final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let m = Model()
+  let workspace = Workspace()
+  var toast: NSPanel?
+  func notify(_ message: String) {
+    toast?.orderOut(nil)
+    guard let rect = NSScreen.main?.visibleFrame else { return }
+    let panel = NSPanel(
+      contentRect: NSRect(x: rect.maxX - 364, y: rect.maxY - 105, width: 348, height: 88),
+      styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+    panel.level = .floating
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.contentView = NSHostingView(
+      rootView: Button { [weak self] in
+        self?.workspace.page = 1
+        self?.toast?.orderOut(nil)
+        self?.show()
+      } label: {
+        VStack(alignment: .leading, spacing: 6) {
+          Label("AgentSweep", systemImage: "bell.fill").foregroundStyle(sea)
+          Text(message).font(.headline)
+        }.frame(width: 320, height: 80).background(
+          .regularMaterial, in: RoundedRectangle(cornerRadius: 15))
+      }.buttonStyle(.plain))
+    panel.orderFrontRegardless()
+    toast = panel
+    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak panel] in panel?.orderOut(nil) }
+  }
   var window: NSWindow!
   var item: NSStatusItem!
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,7 +60,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     )
     window.title = L("AgentSweep", "AgentSweep")
     window.isReleasedWhenClosed = false
-    window.contentView = NSHostingView(rootView: Dashboard(m: m))
+    window.contentView = NSHostingView(rootView: WorkspaceView(m: m, w: workspace))
     window.center()
     window.setFrameAutosaveName("CacheWindow")
     m.status = { [weak self] str in self?.item.button?.title = " " + str }
@@ -53,6 +80,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let launch = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(
       forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
     if launch != keyAELaunchedAsLogInItem { show() }
+    workspace.notify = { [weak self] in self?.notify($0) }
+    m.pauseAutomatic = { [weak self] in self?.workspace.protect ?? true }
+    workspace.start()
     m.start()
   }
   @objc func show() {
@@ -80,6 +110,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   @objc func rescan() { m.refresh() }
   @objc func options() {
     show()
+    workspace.page = 0
     if m.reviewID == nil { m.settings = true }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
@@ -88,7 +119,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     return true
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-  func applicationWillTerminate(_ notification: Notification) { m.save() }
+  func applicationWillTerminate(_ notification: Notification) {
+    workspace.job?.terminate()
+    m.save()
+  }
 }
 let app = NSApplication.shared
 let delegate = Delegate()

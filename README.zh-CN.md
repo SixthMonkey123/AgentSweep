@@ -6,7 +6,11 @@
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
-**[下载候选版](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [Mac（Apple 芯片）](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows 只读预览](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+**[旧版 0.1 下载](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [Mac（Apple 芯片）](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows 只读预览](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+
+## 0.4.0-rc1 本地构建
+
+顶部新增「任务看板」和「文件搜索」。可按应用接入任务提醒，按目录搜索、查重复、比对相似图片、Office 文本和视频。详见[接入与功能边界](docs/WORKSPACE.md)。上方链接为旧版，当前本地包放在 dist。
 
 ## 如何使用
 
@@ -22,7 +26,7 @@
 
 ## 安装
 
-**Mac** 需要 macOS 15 或以上，安装含 macOS SDK 和 Swift 6 的 Xcode。解压源码，在项目根目录运行以下命令。构建不需要下载依赖，输出与当前 Mac 的 CPU 架构一致。
+**Mac** 需要 macOS 15 或以上，安装含 macOS SDK 和 Swift 6 的 Xcode。解压源码，在项目根目录运行以下命令。另需稳定版 Rust，首次构建下载锁定的依赖，输出与当前 Mac 的 CPU 架构一致。
 
 ```sh
 /bin/zsh build.zsh
@@ -31,7 +35,7 @@ open dist/AgentSweep.app
 
 可将生成的 App 拖到「应用程序」。候选包为本地临时签名，尚未经 Apple 公证。界面跟随系统首选语言切换中文或英文。关窗后仍在菜单栏运行，右键可退出。登录自启可选。
 
-**Windows** 提供[只读预览版](Windows/README.md)。将两个文件解压到同一目录，双击 AgentSweep.cmd。可以扫描、手动添加目录、打开文件夹。尚未在 Windows 真机验证。
+**Windows** 提供[只读预览版](Windows/README.md)。将整个 Windows 包解压到固定目录，双击 AgentSweep.cmd。可以扫描、手动添加目录、打开文件夹。尚未在 Windows 真机验证。
 
 ## 保护措施
 

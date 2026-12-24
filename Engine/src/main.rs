@@ -1,0 +1,410 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Value as V, json};
+use sha2::{Digest, Sha256};
+use std::{
+    env,
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+type R<T> = Result<T, Box<dyn std::error::Error>>;
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+fn token(s: &str) -> String {
+    format!("{:x}", Sha256::digest(s.as_bytes()))[..20].to_string()
+}
+fn home() -> PathBuf {
+    env::home_dir().expect("home")
+}
+fn store() -> PathBuf {
+    home().join(".agentsweep")
+}
+fn write_private(path: &Path, data: &[u8]) -> R<()> {
+    let tmp = path.with_extension(format!("sweep-{}.tmp", std::process::id()));
+    let mut opts = OpenOptions::new();
+    opts.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(&tmp)?;
+    let result = (|| {
+        f.write_all(data)?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    Ok(result?)
+}
+fn lock() -> R<File> {
+    let dir = store();
+    if dir.is_symlink() {
+        return Err("Invalid state folder".into());
+    }
+    fs::create_dir_all(&dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+    }
+    let f = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("events.lock"))?;
+    f.lock()?;
+    Ok(f)
+}
+#[derive(Clone, Serialize, Deserialize, Default, Debug)]
+struct Task {
+    key: String,
+    source: String,
+    turn: String,
+    cwd: String,
+    start: u64,
+    time: u64,
+    status: String,
+    #[serde(default)]
+    outputs: Vec<String>,
+}
+#[derive(Default, Serialize, Deserialize)]
+struct State {
+    tasks: Vec<Task>,
+    enabled: Vec<String>,
+    seen: std::collections::BTreeMap<String, u64>,
+}
+impl State {
+    fn read() -> R<Self> {
+        let p = store().join("tasks.json");
+        if !p.exists() {
+            return Ok(Self::default());
+        }
+        Ok(serde_json::from_slice(&fs::read(p)?)?)
+    }
+    fn save(&mut self) -> R<()> {
+        self.tasks.sort_by_key(|t| std::cmp::Reverse(t.time));
+        self.tasks.truncate(256);
+        self.seen.retain(|_, v| *v + 604800 > now());
+        write_private(&store().join("tasks.json"), &serde_json::to_vec(self)?)
+    }
+    fn event(&mut self, source: &str, v: &V, time: u64) {
+        let get = |keys: &[&str]| keys.iter().find_map(|k| v[*k].as_str()).unwrap_or("");
+        let sid = get(&["session_id", "sessionId", "conversationId", "thread_id"]);
+        let root = get(&["rootConversationId"]);
+        let event = get(&["hook_event_name", "hookEventName"]);
+        if sid.is_empty()
+            || (!root.is_empty() && root != sid)
+            || v["agent_type"].as_str().is_some_and(|a| a == "subagent")
+        {
+            return;
+        }
+        let key = token(&format!("{source}/{sid}"));
+        let tid = get(&["turn_id", "turnId"]);
+        let turn = if tid.is_empty() {
+            String::new()
+        } else {
+            token(tid)
+        };
+        let old = self.tasks.iter().position(|t| t.key == key);
+        let mut task = old.map(|i| self.tasks[i].clone()).unwrap_or_else(|| Task {
+            key,
+            source: source.into(),
+            start: time,
+            ..Default::default()
+        });
+        let begins = event == "UserPromptSubmit";
+        let end = matches!(event, "Stop" | "Interrupt" | "Failed" | "SessionEnd");
+        let closed = matches!(
+            task.status.as_str(),
+            "ended" | "failed" | "interrupted" | "unknown"
+        );
+        if !begins && !turn.is_empty() && !task.turn.is_empty() && turn != task.turn {
+            return;
+        }
+        if closed && !begins && event != "PreInvocation" {
+            return;
+        }
+        if old.is_none() && end {
+            return;
+        }
+        if begins || closed {
+            task.start = time;
+            task.turn = turn.clone();
+            task.outputs.clear();
+            task.cwd.clear()
+        }
+        if !turn.is_empty() {
+            task.turn = turn
+        }
+        let cwd = get(&["cwd"]);
+        if Path::new(cwd).is_absolute() {
+            task.cwd = cwd.into()
+        }
+        // Accept only an explicit successful file tool, never parse chat text or shell commands.
+        if event == "PostToolUse"
+            && matches!(
+                get(&["tool_name", "toolName"]),
+                "Write" | "Edit" | "write_file" | "edit_file" | "MultiEdit"
+            )
+            && v["tool_response"]["is_error"] != true
+            && v["tool_response"]["success"] != false
+            && v["error"].is_null()
+        {
+            let input = v.get("tool_input").or_else(|| v.get("toolInput"));
+            if let Some(path) = input
+                .and_then(|i| i["file_path"].as_str().or(i["path"].as_str()))
+                .filter(|p| {
+                    Path::new(p).is_absolute()
+                        && !p.starts_with("//")
+                        && !p.starts_with(r"\")
+                        && Path::new(p).is_file()
+                })
+            {
+                if task.outputs.len() < 24 && !task.outputs.iter().any(|p| p == path) {
+                    task.outputs.push(path.into())
+                }
+            }
+        }
+        let status = match event {
+            "PermissionRequest" => "checking",
+            "Notification"
+                if matches!(
+                    get(&["notification_type", "notificationType"]),
+                    "permission_prompt" | "elicitation_dialog"
+                ) =>
+            {
+                "waiting"
+            }
+            "PreToolUse"
+                if matches!(
+                    get(&["tool_name", "toolName"]),
+                    "AskUserQuestion" | "request_user_input" | "ask_user_question"
+                ) =>
+            {
+                "waiting"
+            }
+            "PreInvocation" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse"
+            | "PostToolUseFailure" => "running",
+            "Stop" if !v["error"].is_null() || v["status"] == "failed" => "failed",
+            "Stop" => "ended",
+            "Failed" => "failed",
+            "Interrupt" => "interrupted",
+            "SessionEnd" => "unknown",
+            "Approval" => "waiting",
+            _ => return,
+        };
+        if task.status == status && status != "running" {
+            return;
+        }
+        task.time = time;
+        task.status = status.into();
+        if let Some(i) = old {
+            self.tasks[i] = task
+        } else {
+            self.tasks.push(task)
+        }
+    }
+}
+fn config(source: &str) -> R<PathBuf> {
+    Ok(match source {
+        "Codex" => env::var_os("CODEX_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".codex"))
+            .join("hooks.json"),
+        "WorkBuddy" => home().join(".workbuddy/settings.json"),
+        "WorkBuddyAI" => home().join(".workbuddy-ai/settings.json"),
+        "Antigravity" => home().join(".gemini/config/hooks.json"),
+        "DeepSeek" => env::var_os("DSH_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".dsh"))
+            .join("sessions"),
+        _ => return Err("Unsupported agent".into()),
+    })
+}
+fn adjust(source: &str, enable: bool) -> R<()> {
+    let path = config(source)?;
+    if source == "DeepSeek" {
+        if enable && !path.is_dir() {
+            return Err("Sessions directory unavailable".into());
+        }
+        return Ok(());
+    }
+    if path.is_symlink() || !path.is_absolute() {
+        return Err("Use a local absolute settings file".into());
+    }
+    if !enable && !path.exists() {
+        return Ok(());
+    }
+    let parent = path.parent().unwrap();
+    let before = if path.exists() {
+        fs::read(&path)?
+    } else {
+        b"{}".to_vec()
+    };
+    let mut v: V = serde_json::from_slice(&before)?;
+    let original = v.clone();
+    let mut events = vec![
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PermissionRequest",
+        "Stop",
+    ];
+    match source {
+        "Antigravity" => events = vec!["PreInvocation", "Stop"],
+        "Codex" => events.extend(["Interrupt", "SessionEnd"]),
+        _ => events.extend(["Notification", "SessionEnd", "PostToolUseFailure"]),
+    };
+    let exe = env::current_exe()?;
+    let raw = exe.to_str().ok_or("Invalid executable path")?;
+    if raw.contains(['\r', '\n', '"', '%', '!', '$', '\u{60}']) {
+        return Err("Move AgentSweep to a plain folder first".into());
+    }
+    let suffix = format!("agentsweep-core{}\" hook {source}", env::consts::EXE_SUFFIX);
+    let command = format!("\"{raw}\" hook {source}");
+    let top = v.as_object_mut().ok_or("Invalid settings")?;
+    let section = if source == "Antigravity" {
+        "agentsweep-monitor"
+    } else {
+        "hooks"
+    };
+    let map = top
+        .entry(section)
+        .or_insert(json!({}))
+        .as_object_mut()
+        .ok_or("Unsupported hooks format")?;
+    for event in events {
+        let flat = source == "Antigravity";
+        let groups = map
+            .entry(event)
+            .or_insert(json!([]))
+            .as_array_mut()
+            .ok_or("Unsupported event format")?;
+        let owned = |x: &V| {
+            x["command"]
+                .as_str()
+                .is_some_and(|c| c.ends_with(&suffix) && c.starts_with('"'))
+        };
+        groups.retain_mut(|g| {
+            if flat {
+                return !owned(g);
+            }
+            if let Some(h) = g["hooks"].as_array_mut() {
+                let n = h.len();
+                h.retain(|x| !owned(x));
+                return n == 0 || !h.is_empty();
+            }
+            true
+        });
+        if enable {
+            let h = json!({"type":"command","command":command,"timeout":3});
+            groups.push(if flat { h } else { json!({"hooks":[h]}) })
+        }
+        if groups.is_empty() {
+            map.remove(event);
+        }
+    }
+    if map.is_empty() {
+        top.remove(section);
+    }
+    if original == v {
+        return Ok(());
+    }
+    fs::create_dir_all(parent)?;
+    if path.exists() && fs::read(&path)? != before {
+        return Err("Settings changed. Retry".into());
+    }
+    write_private(&path, &serde_json::to_vec_pretty(&v)?)
+}
+mod deepseek;
+mod files;
+fn run(args: &[String]) -> R<V> {
+    if args.get(1).map(String::as_str) == Some("scan") {
+        return files::scan(args);
+    }
+    let arg = |n: usize| args.get(n).map(String::as_str).unwrap_or("");
+    let source = arg(2);
+    if arg(1) == "hook" {
+        let v: V = serde_json::from_reader(io::stdin().take(4 * 1024 * 1024))?;
+        let _l = lock()?;
+        let mut state = State::read()?;
+        if state.enabled.iter().any(|s| s == source) {
+            state.event(source, &v, now());
+            state.save()?
+        }
+        return Ok(V::Null);
+    }
+    let _l = lock()?;
+    let mut state = State::read()?;
+    match arg(1) {
+        "enable" | "disable" => {
+            let on = arg(1) == "enable";
+            adjust(source, on)?;
+            state.enabled.retain(|s| s != source);
+            if on {
+                state.enabled.push(source.into())
+            } else {
+                state.tasks.retain(|t| t.source != source);
+                if source == "DeepSeek" {
+                    state.seen.clear()
+                }
+            }
+            state.save()?
+        }
+        "dismiss" => {
+            state.tasks.retain(|t| t.key != source);
+            state.save()?
+        }
+        "board" => {}
+        _ => return Err("Unknown command".into()),
+    }
+    drop(_l);
+    let mut skipped = 0;
+    if state.enabled.iter().any(|s| s == "DeepSeek") {
+        let (changes, errors) = deepseek::read(&state)?;
+        skipped = errors;
+        if !changes.is_empty() {
+            let _l = lock()?;
+            state = State::read()?;
+            if state.enabled.iter().any(|s| s == "DeepSeek") {
+                for (id, time, task) in changes {
+                    if let Some((prefix, _)) = id.split_once('-') {
+                        state.seen.retain(|k, _| !k.starts_with(prefix));
+                    }
+                    state.seen.insert(id, time);
+                    if let Some(t) = task {
+                        state.tasks.retain(|x| x.key != t.key);
+                        state.tasks.push(t)
+                    }
+                }
+                state.save()?
+            }
+        }
+    }
+    for t in &mut state.tasks {
+        let age = now().saturating_sub(t.time);
+        if matches!(t.status.as_str(), "running" | "checking") && age > 1800 {
+            t.status = "unknown".into()
+        } else if t.status == "checking" && age > 8 {
+            t.status = "verify".into()
+        }
+    }
+    Ok(json!({"tasks":state.tasks,"enabled":state.enabled,"skipped":skipped}))
+}
+fn main() {
+    let args: Vec<_> = env::args().collect();
+    let r = run(&args);
+    if args.get(1).map(String::as_str) == Some("hook") {
+        return;
+    }
+    println!("{}", r.unwrap_or_else(|e| json!({"error":e.to_string()})))
+}

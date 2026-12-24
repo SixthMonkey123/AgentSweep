@@ -1,7 +1,9 @@
 # Privacy / 隐私
 
-No telemetry, cloud sync, AI calls or update service. The Mac app uses FSEvents, reads local metadata, checks the current user's open paths with lsof before cleanup and locally hashes selected presentations for comparison.
+No analytics, cloud sync, model calls or automatic update service in AgentSweep. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
 
-Settings, custom paths, size history, notices and recent Trash paths live at ~/Library/Application Support/AgentSweep/state.json. Do not attach it to issues. Disable login launch and quit before removing this file to reset the app. Windows keeps paths in memory for the current session only.
+Only connecting an agent enables task collection. User-level JSON hook settings receive a command pointing at the installed helper. DeepSeek uses a read-only local session log reader. Input may contain chat text, but the board stores only hashed identifiers, source, status, timestamps, working directory and explicitly reported file paths under ~/.agentsweep. Hook records may continue to update while the window or app is closed. Disconnect before uninstalling. Never attach state, private logs or configuration files to issues.
 
-应用无遥测、云同步或模型调用。文件检查在本机完成。配置文件可能包含路径，请勿上传。关闭自启并退出后可删除上述状态文件重置。Windows 预览仅在当前进程保存列表。
+仅在本机工作。无遥测、云同步、模型调用和自动升级。Mac 缓存历史和设置保存在 ~/Library/Application Support/AgentSweep。Windows 的目录选择仅在内存。文件搜索按需执行，不保留搜索索引。系统可能缓存缩略图。视频模式调用单独安装的 FFmpeg。
+
+仅在逐项确认接入后才收集任务。回调写入用户级 JSON 设置，DeepSeek 使用本地只读日志。输入可能含有正文，但 ~/.agentsweep 中仅保留来源、会话和轮次摘要 ID、时间、状态、工作目录及受支持工具报告的文件路径。窗口或应用关闭后，已安装的回调仍可更新记录。卸载前关闭接入，避免公开上传状态文件、日志或配置。

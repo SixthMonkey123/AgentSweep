@@ -4,9 +4,13 @@
 
 [简体中文](README.zh-CN.md) · [Safety](SECURITY.md) · [Contribute a rule](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
 
-AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. An experimental read-only Windows viewer is included.
+AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
 
-**[Release candidate](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [macOS (Apple silicon)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows read-only preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+**[Previous public build 0.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [macOS (Apple silicon)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows read-only preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+
+## 0.4.0-rc1 · local build
+
+Open Tasks for opt-in Codex, WorkBuddy, Antigravity and DeepSeek Harness monitoring. Open Files for multi-folder search, exact copies, similar images, Office text versions and optional FFmpeg video comparison. [Setup and limits](docs/WORKSPACE.md). The links above still point to 0.1. Local packages are in dist.
 
 ## Why this exists
 
@@ -22,7 +26,7 @@ One 383 MB presentation generated 80 temporary editing directories and 70 PPTX s
 
 ## Build locally
 
-**macOS 15+**, Xcode with the macOS SDK and Swift 6 toolchain. Build on your target CPU. The release candidate was built on Apple silicon. No network dependency is required during the build.
+**macOS 15+**, Xcode with the macOS SDK and Swift 6 toolchain. Build on your target CPU. The release candidate was built on Apple silicon. Install current stable Rust. The first build fetches locked dependencies.
 
 ```sh
 /bin/zsh build.zsh
@@ -31,7 +35,7 @@ open dist/AgentSweep.app
 
 To install, copy the built app to Applications. The local build is ad hoc signed and has no Apple notarization. The menu bar icon remains after closing the window. Right-click to quit. Language follows the first preferred system language (Chinese or English). Login launch is optional.
 
-**Windows preview** — Extract the Windows folder, keep both files together and double-click [AgentSweep.cmd](Windows/AgentSweep.cmd) on Windows with Windows PowerShell 5.1 and script execution permitted. See [Windows guide](Windows/README.md). No Windows deletion, menu bar agent or persistent settings.
+**Windows preview** — Extract the Windows folder, keep all four runtime files together and double-click [AgentSweep.cmd](Windows/AgentSweep.cmd) on Windows with Windows PowerShell 5.1 and script execution permitted. See [Windows guide](Windows/README.md). Tray mode supported. Windows cache folders remain read-only.
 
 ## What a number means
 

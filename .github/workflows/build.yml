@@ -1,4 +1,4 @@
-name: Build macOS
+name: Build macOS and Windows
 on:
   pull_request:
   push:
@@ -16,3 +16,27 @@ jobs:
           persist-credentials: false
       - name: Build local app and archive
         run: /bin/zsh build.zsh
+      - name: Check helper and flows
+        run: |
+          cargo test --manifest-path Engine/Cargo.toml --locked --release
+          python3 Tests/flows.py Engine/target/release/agentsweep-core
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and check helper
+        run: |
+          cargo build --manifest-path Engine/Cargo.toml --locked --release
+          cargo test --manifest-path Engine/Cargo.toml --locked --release
+          python Tests/flows.py Engine/target/release/agentsweep-core.exe
+      - name: Parse Windows PowerShell scripts
+        shell: powershell
+        run: |
+          foreach ($file in Get-ChildItem Windows/*.ps1) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
+            if ($errors) { throw $errors }
+          }

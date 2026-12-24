@@ -39,6 +39,7 @@ final class Model: ObservableObject {
   private var appNotice = Set<String>()
   private var pending = Set<String>()
   private var unloading = false
+  var pauseAutomatic: () -> Bool = { false }
   var present: (() -> Void)?
   var status: ((String) -> Void)?
   var total: Int64 { data.values.reduce(0) { $0 + $1.size } }
@@ -288,7 +289,7 @@ final class Model: ObservableObject {
       if unloading { appNotice.formUnion(newApps.map(\.id)) }
     }
     save()
-    if let a = automatic.first, prefs.agents.contains(where: { $0.id == a.id && $0.mode == 2 }),
+    if !pauseAutomatic(), let a = automatic.first, prefs.agents.contains(where: { $0.id == a.id && $0.mode == 2 }),
       !unloading, !settings, reviewID == nil, let items = data[a.id]?.items
     {
       lastAutomatic[a.id] = now

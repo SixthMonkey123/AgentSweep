@@ -1,4 +1,4 @@
-﻿# Windows PowerShell 5.1, STA. Read-only preview, no file changes.
+﻿# Windows PowerShell 5.1, STA. Read-only cache preview.
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $zh = [Globalization.CultureInfo]::CurrentUICulture.Name.StartsWith("zh")
@@ -117,9 +117,10 @@ $timer.Add_Tick({
         $script:pending=$null
     }
 })
+. (Join-Path $PSScriptRoot 'Workspace.ps1')
 Show-SweepFolders
 $timer.Start()
-[void]$form.ShowDialog()
+[Windows.Forms.Application]::Run($form)
 $timer.Dispose()
 $form.Dispose()
 
