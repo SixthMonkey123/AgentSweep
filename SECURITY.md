@@ -21,3 +21,7 @@ Stop editing. Open Settings & history → Recovery to locate recently moved item
 ## Reporting
 
 For suspected data loss, stop automatic cleanup and keep Trash intact. Use the repository’s private vulnerability reporting feature if enabled. Otherwise open a public issue requesting private contact without posting details, personal paths, document names or logs. Include the OS, release, action and a reproduction using disposable files in the private report. The current release candidate is the supported branch.
+
+## Direct review
+
+Use only trusted native Codex installations. The Mac client runs a fixed executable with a temporary workspace, a separate process sandbox and a strict output schema. Normal user config, hooks and plugins are disabled. The CLI can read its existing default login and manage its installation ID. It cannot update login credentials here. If authentication needs renewal, use the official client separately. The reviewer does not fall back to an unrestricted process. A recommendation is never interpreted as a command or a selection.

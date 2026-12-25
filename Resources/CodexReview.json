@@ -1,0 +1,17 @@
+{
+  "arguments": [
+    "exec", "--ignore-user-config", "--ephemeral", "--sandbox", "read-only",
+    "--skip-git-repo-check", "--color", "never",
+    "-c", "model_provider=\"openai\"", "-c", "project_doc_max_bytes=0",
+    "-c", "web_search=\"disabled\"", "-c", "memories.use_memories=false",
+    "--disable", "hooks", "--disable", "apps", "--disable", "plugins",
+    "--disable", "multi_agent", "--disable", "shell_tool", "--disable", "shell_snapshot",
+    "--disable", "code_mode_host", "--disable", "unified_exec", "--disable", "skill_search", "--enable", "skip_host_skill_discovery",
+    "--output-schema", "schema.json", "--output-last-message", "answer.json", "-"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {"keep":{"type":"integer"}, "reason":{"type":"string"}},
+    "required":["keep","reason"], "additionalProperties":false
+  }
+}

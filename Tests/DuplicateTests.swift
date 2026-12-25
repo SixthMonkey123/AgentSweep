@@ -23,6 +23,16 @@ import Foundation
     let g = group()
     let search = CopyReview.Search(rows: rows, enabled: ["Codex"], tasks: [event])
     precondition(search.ids == [1] && !search.prompt.contains("fixture"))
+    let other = ["/fake/a/file", "/fake/b/file", "/fake/b/file copy"].map {
+      ResultFile(path: $0, detail: "SHA-256", size: Int64(data.count), group: 22)
+    }
+    let more = CopyReview.Search(rows: rows + other, enabled: [], tasks: [event])
+    precondition(more.ranked.map(\.id) == [22, 1])
+    precondition(more.ranked[0].folders == 2 && more.ranked[0].copies == 2)
+    precondition(more.ranked[0].extra == Int64(data.count * 2) && more.ranked[0].named)
+    precondition(more.ranked[1].byAgent && !more.prompt.contains("/fake"))
+    precondition(g.prompt.contains("sameFolder=true"))
+    precondition(g.parse(#"{"keep":1,"reason":"ok","delete":2}"#) == nil)
     precondition(search.parse(#"{"keep":2,"reason":"wrong group"}"#) == nil)
     precondition(search.parse(#"{"keep":1,"reason":"ok"}"#)?.keep == 1)
     precondition(g.entries[1].writers == ["Codex"])

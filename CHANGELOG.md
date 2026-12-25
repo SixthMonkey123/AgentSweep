@@ -1,3 +1,8 @@
+# 0.4.0-rc6 · local candidate
+
+- Mac 支持逐次授权 Codex CLI 直接查找和复核已验证的重复文件。两端增加副本大小排序、跨目录线索与建议格式检查。Windows 保留手动交接。
+- Mac adds opt-in direct Codex review. Both clients show ranked groups, folder counts and stricter reply validation. Windows keeps manual handoff.
+
 # 0.4.0-rc5 · local candidate
 
 - 原生窗口按钮与导航栏对齐。两端入口统一为「磁盘管理」。完全重复可选模型查找、复核。Mac 可手动勾选并确认移入废纸篓，Windows 保持只读。

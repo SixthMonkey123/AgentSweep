@@ -16,7 +16,7 @@ xcrun swiftc -swift-version 5 -target "$arch-apple-macosx15.0" -module-name Agen
 iconutil -c icns "$work/AppIcon.iconset" -o "$product/Contents/Resources/AppIcon.icns"
 cp Resources/Info.plist "$product/Contents/"
 cp LICENSE Resources/RustNotices.txt Resources/LICENSES.txt Resources/{en,zh}.txt "$product/Contents/Resources/"
-cp docs/WORKSPACE.md PRIVACY.md NOTICE.md "$product/Contents/Resources/"
+cp Resources/CodexReview.json docs/WORKSPACE.md PRIVACY.md NOTICE.md "$product/Contents/Resources/"
 cp Rules/*.json "$product/Contents/Resources/Rules/"
 codesign --force --sign - "$product"
 codesign --verify --strict --deep "$product"
@@ -24,6 +24,6 @@ if [[ -e dist/AgentSweep.app ]]; then
   mv dist/AgentSweep.app "$work/previous.app"
 fi
 mv "$product" dist/AgentSweep.app
-ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.4.0-rc5-macOS-$arch.zip"
+ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.4.0-rc6-macOS-$arch.zip"
 print "Created dist/AgentSweep.app"
 

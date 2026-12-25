@@ -58,12 +58,16 @@ struct CopyReview: Identifiable {
   // The only model input. Never interpolate names, paths or user-provided text.
   var prompt: String {
     let newest = entries.compactMap { $0.stamp?.modified }.max()
+    let folders = Dictionary(
+      grouping: entries, by: { url($0.path).deletingLastPathComponent().path })
     let facts = entries.map { e in
-      "#\(e.id) copy=\(e.copyName) newest=\(newest != nil && e.stamp?.modified == newest) agentWrite=\(!e.writers.isEmpty)"
+      let sameFolder = (folders[url(e.path).deletingLastPathComponent().path]?.count ?? 0) > 1
+      return
+        "#\(e.id) copy=\(e.copyName) newest=\(newest != nil && e.stamp?.modified == newest) agentWrite=\(!e.writers.isEmpty) sameFolder=\(sameFolder)"
     }.joined(separator: "\n")
     return L(
-      "从本机已逐字节确认相同的文件中查找可能的原件。copy 表示名称像副本，newest 表示最近修改，agentWrite 表示有 Agent 写入记录。这些只是线索。建议保留一份并用一句中文说明理由，不确定时 keep 填 0。仅返回 JSON，格式为",
-      "Find a likely original among byte-identical files. copy is a copy-like name, newest is most recently modified, agentWrite means a recorded agent write. These are hints only. Suggest one file to keep, or 0 if uncertain. Give a brief reason. Return only JSON shaped as"
+      "从本机已逐字节确认相同的文件中查找可能的原件。copy 表示名称像副本，newest 表示最近修改，agentWrite 表示有 Agent 写入记录。sameFolder 表示同目录还有相同文件。写入记录和修改时间不能证明哪份是原件，跨目录时需考虑不同用途。仅使用下面的数据，不调用工具。建议保留一份并用一句中文说明理由，不确定时 keep 填 0。仅返回 JSON，格式为",
+      "Find a likely original among byte-identical files. copy is a copy-like name, newest is most recently modified, agentWrite means a recorded agent write. sameFolder means another match in this folder. Different folders may serve different purposes. Dates and writes do not establish origin. Use only these facts and no tools. Suggest one file to keep, or 0 if uncertain. Give a brief reason. Return only JSON shaped as"
     ) + " {\"keep\":1,\"reason\":\"…\"}\n" + facts
   }
   struct Advice: Decodable {
@@ -76,30 +80,56 @@ struct CopyReview: Identifiable {
   struct Search: Identifiable {
     let id = UUID()
     let agents: [String]
+    struct Candidate: Identifiable {
+      let id: Int
+      let copies: Int
+      let extra: Int64
+      let folders: Int
+      let named: Bool
+      let byAgent: Bool
+      var fact: String {
+        "#\(id) bytes=\(extra) copies=\(copies) folders=\(folders) copy=\(named) agentWrite=\(byAgent)"
+      }
+      var summary: String {
+        let basic = L(
+          "\(copies) 份副本 · \(bytes(extra)) · \(folders) 个目录",
+          "\(copies) extra · \(bytes(extra)) · \(folders) folders")
+        return basic + (named ? L(" · 疑似副本名", " · Copy name") : "")
+          + (byAgent ? L(" · 有写入记录", " · Agent write") : "")
+      }
+    }
+    let ranked: [Candidate]
     let ids: Set<Int>
     let prompt: String
     init(rows: [ResultFile], enabled: [String], tasks: [RunInfo]) {
       agents = enabled
       let writes = Set(tasks.flatMap(\.outputs))
-      let groups = Dictionary(grouping: rows, by: \.group).filter { $0.value.count > 1 }
-      ids = Set(groups.keys)
-      let candidates = groups.keys.sorted().map { id in
-        let files = groups[id]!
-        let redundant = Double(files[0].size) * Double(files.count - 1)
-        let byAgent = files.contains { writes.contains($0.path) }
-        let named = files.contains { Entry(id: 0, file: $0, stamp: nil, writers: []).copyName }
-        return "#\(id) bytes=\(String(format:"%.0f",redundant)) copy=\(named) agentWrite=\(byAgent)"
-      }
+      let groups = Dictionary(grouping: rows, by: \.group)
+      ranked = groups.compactMap { id, files -> Candidate? in
+        guard id > 0, files.count > 1, let first = files.first, first.size >= 0,
+          files.allSatisfy({ $0.size == first.size }), Set(files.map(\.path)).count == files.count
+        else { return nil }
+        let (extra, overflow) = first.size.multipliedReportingOverflow(by: Int64(files.count - 1))
+        guard !overflow else { return nil }
+        return Candidate(
+          id: id, copies: files.count - 1, extra: extra,
+          folders: Set(files.map { url($0.path).deletingLastPathComponent().path }).count,
+          named: files.contains { Entry(id: 0, file: $0, stamp: nil, writers: []).copyName },
+          byAgent: files.contains { writes.contains($0.path) })
+      }.sorted { $0.extra == $1.extra ? $0.id < $1.id : $0.extra > $1.extra }
+      ids = Set(ranked.map(\.id))
       prompt =
         L(
-          "在本机字节相同的重复组中找出最值得优先复核的一组，优先考虑副本字节总量 bytes 大、标记为疑似副本 copy（并不表示文件名中一定有 copy 一词） 或有智能助手写入记录 agentWrite 的组。keep 填建议先检查的组号，无法判断填 0。一句中文说明理由。只回复 JSON",
-          "Find one duplicate group to review first. Favor large redundant byte counts, copy-like names and recorded agent writes. Put the group ID in keep, or 0 if uncertain. Explain briefly. Only return JSON"
-        ) + " {\"keep\":1,\"reason\":\"…\"}\n" + candidates.joined(separator: "\n")
+          "从已核验的重复组中选一组优先复核。bytes 是保留一份后的副本总字节数，copies 是副本数，folders 是目录数。优先看体积大、同目录、有疑似副本名 copy 的组。agentWrite 仅代表有写入记录，不能证明可删。只依据下列数据，不调用工具。keep 填组号，不确定填 0。用一句中文解释，只回复 JSON",
+          "Prioritize a verified group. bytes and copies exclude one retained file. folders counts directories. Favor large groups, a single folder and copy-like names. agentWrite does not imply safe removal. Use only these facts and no tools. Set keep to the group ID or 0 if unsure. Explain briefly. Only return JSON"
+        ) + " {\"keep\":1,\"reason\":\"…\"}\n" + ranked.map(\.fact).joined(separator: "\n")
     }
     func parse(_ text: String) -> Advice? { CopyReview.checked(text, ids: ids) }
   }
   private static func checked(_ answer: String, ids: Set<Int>) -> Advice? {
     guard answer.utf8.count < 8192,
+      let obj = try? JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any],
+      Set(obj.keys) == ["keep", "reason"],
       let a = try? JSONDecoder().decode(Advice.self, from: Data(answer.utf8)),
       a.keep == 0 || ids.contains(a.keep), (1...360).contains(a.reason.count),
       !a.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

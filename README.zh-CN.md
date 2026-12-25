@@ -8,11 +8,11 @@
 
 **[旧版 0.1 下载](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [Mac（Apple 芯片）](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows 只读预览](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
 
-## 0.4.0-rc5 本地构建
+## 0.4.0-rc6 本地构建
 
 Mac 版常驻 Dock 和菜单栏，点击图标在当前桌面唤回。看板可按待处理、执行中、待核实和已结束筛选，并标明信息来源。启用 Codex 后也会只读核对近期本地会话状态。
 
-顶部新增「任务看板」和「磁盘管理」。可按应用接入任务提醒，按目录搜索、查重复、比对相似图片、Office 文本和视频。完全重复支持本机模型辅助查找和复核，也可手动交接给已连接的 Agent。Mac 需勾选并确认才会把所选副本移入废纸篓。详见[接入与功能边界](docs/WORKSPACE.md)。上方链接为旧版，当前本地包放在 dist。
+顶部新增「任务看板」和「磁盘管理」。可按应用接入任务提醒，按目录搜索、查重复、比对相似图片、Office 文本和视频。完全重复按副本大小列出前三组，可用本机模型或手动交接。Mac 可在逐次同意后直接调用 Codex 辅助查找和复核。参见[后续计划](docs/ROADMAP.md)。Mac 需勾选并确认才会把所选副本移入废纸篓。详见[接入与功能边界](docs/WORKSPACE.md)。上方链接为旧版，当前本地包放在 dist。
 
 ### 手动升级
 

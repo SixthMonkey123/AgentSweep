@@ -291,7 +291,7 @@ function Get-SweepModels {
 function Get-SweepAdvice([string]$text,[int[]]$allowed) {
     if ($text.Length -gt 8192) {throw 'Invalid reply'}
     $r=$text|ConvertFrom-Json -ErrorAction Stop
-    if (($r.keep -isnot [int] -and $r.keep -isnot [long]) -or ($r.keep -ne 0 -and $allowed -notcontains $r.keep) -or
+    if ($r -isnot [PSCustomObject] -or @($r.PSObject.Properties).Count -ne 2 -or ($r.keep -isnot [int] -and $r.keep -isnot [long]) -or ($r.keep -ne 0 -and $allowed -notcontains $r.keep) -or
         $r.reason -isnot [string] -or !$r.reason.Trim() -or $r.reason.Length -gt 360 -or $r.reason -match '\p{Cc}') {throw 'Invalid reply'}
     return $r
 }
@@ -301,21 +301,37 @@ function Get-SweepHints($items) {
         [pscustomobject]@{copy=($name -match '(副本|拷贝|copy|duplicate|\([0-9]+\))($|[ _.-])');agentWrite=($script:writePaths -contains $f.path)}
     }
 }
+function Get-SweepRanking($rows) {
+    $result = foreach ($g in ($rows | Group-Object group)) {
+        $id=[int]$g.Name
+        if ($g.Count -lt 2 -or $id -le 0) {continue}
+        $size=[long]$g.Group[0].size
+        if ($size -lt 0 -or @($g.Group | Where-Object {$_.size -ne $size}).Count) {continue}
+        if (@($g.Group.path | Sort-Object -Unique).Count -ne $g.Count) {continue}
+        $items=@(Get-SweepHints $g.Group)
+        $copies=$g.Count-1
+        $extra=[decimal]$copies*$size
+        $dirs=@($g.Group | ForEach-Object {[IO.Path]::GetDirectoryName($_.path)} | Sort-Object -Unique).Count
+        $fact="#$id bytes=$extra copies=$copies folders=$dirs copy=$($items.copy -contains $true) agentWrite=$($items.agentWrite -contains $true)"
+        [pscustomobject]@{id=$id;copies=$copies;extra=$extra;folders=$dirs;fact=$fact}
+    }
+    $result | Sort-Object -Property @{Expression='extra';Descending=$true},id
+}
 function Show-SweepReview([bool]$find) {
     if (!$script:verifiedRows -or $modeBox.SelectedIndex -ne 1 -or $script:scanJob) {return}
     $facts=@()
     $ids=@()
     $paths=@()
     if ($find) {
-        foreach ($g in ($script:verifiedRows | Group-Object group)) {
-            if ($g.Count -lt 2) {continue}
-            $id=[int]$g.Name
-            $ids+=$id
-            $items=@(Get-SweepHints $g.Group)
-            $redundant=($g.Count-1)*$g.Group[0].size
-            $facts+="#$id bytes=$redundant copy=$($items.copy -contains $true) agentWrite=$($items.agentWrite -contains $true)"
+        $ranked=@(Get-SweepRanking $script:verifiedRows)
+        foreach ($item in $ranked) {
+            $ids+=$item.id
+            $facts+=$item.fact
         }
-        $purpose=Get-SweepText '选择优先复核的重复组号。优先考虑副本字节总量 bytes 较大、有副本名 copy 或写入记录 agentWrite 的组。' 'Pick one verified duplicate group to review first. Favor large redundant byte counts, copy names or agent writes.'
+        $paths=@($ranked | Select-Object -First 3 | ForEach-Object {
+            (Get-SweepText '第 {0} 组 · {1} 份副本 · {2:N2} MB · {3} 个目录' 'Group {0} · {1} extra · {2:N2} MB · {3} folders') -f $_.id,$_.copies,($_.extra/1000000),$_.folders
+        })
+        $purpose=Get-SweepText '选择优先复核的组号。bytes 是留一份后的副本总字节数，copies 是副本数，folders 是目录数。优先看体积大、同目录、有疑似副本名 copy 的组。agentWrite 仅代表写入记录。' 'Pick one group to review first. bytes and copies exclude one retained file. Favor large groups, fewer folders and copy-like names. agentWrite indicates recorded writes only.'
     } else {
         if (!$fileList.SelectedItems.Count){return}
         $number=$fileList.SelectedItems[0].Text
@@ -325,13 +341,15 @@ function Show-SweepReview([bool]$find) {
         foreach ($hint in (Get-SweepHints $group)) {
             $i++
             $ids+=$i
-            $facts+="#$i copy=$($hint.copy) agentWrite=$($hint.agentWrite)"
+            $dir=[IO.Path]::GetDirectoryName($group[$i-1].path)
+            $same=@($group | Where-Object {[IO.Path]::GetDirectoryName($_.path) -eq $dir}).Count -gt 1
+            $facts+="#$i copy=$($hint.copy) agentWrite=$($hint.agentWrite) sameFolder=$same"
             $paths+="#$i  "+$group[$i-1].path
         }
-        $purpose=Get-SweepText '文件已逐字节核验相同。根据副本名 copy、写入记录 agentWrite 建议保留一个文件编号。' 'Suggest one byte-identical file to keep based on copy names and recorded agent writes.'
+        $purpose=Get-SweepText '文件已逐字节核验相同。sameFolder 表示同目录还有相同文件。跨目录时请考虑不同用途。根据副本名 copy、写入记录 agentWrite 建议保留一个文件编号。' 'sameFolder means another match in this folder. Suggest one byte-identical file to keep based on copy names and recorded agent writes.'
     }
     if (!$ids.Count){return}
-    $prompt=$purpose+(Get-SweepText '无法判断填 0。一句话说明理由，只返回 JSON ' 'Use 0 if unsure. Explain briefly. Return only JSON ')+'{"keep":1,"reason":"…"}'+[Environment]::NewLine+($facts -join [Environment]::NewLine)
+    $prompt=$purpose+(Get-SweepText '只使用以下数据，不调用工具。无法判断填 0。一句话说明理由，只返回 JSON ' 'Use only the data below and no tools. Use 0 if unsure. Explain briefly. Return only JSON ')+'{"keep":1,"reason":"…"}'+[Environment]::NewLine+($facts -join [Environment]::NewLine)
     $dialog=New-Object Windows.Forms.Form
     $dialog.Text=Get-SweepText '智能查找与复核 · 只读' 'Find and review · Read only'
     $dialog.ClientSize=New-Object Drawing.Size(740,540)
@@ -356,7 +374,10 @@ function Show-SweepReview([bool]$find) {
     $chooser.DropDownStyle='DropDownList'
     $chooser.Width=360
     $panel.Controls.Add($chooser)
-    foreach ($a in $script:agents){[void]$chooser.Items.Add("Agent: $a")}
+    $manual=Get-SweepText '手动交接' 'manual'
+    foreach ($a in (@('Codex') + @($script:agents) | Sort-Object -Unique)) {
+        if ($a) {[void]$chooser.Items.Add("Agent: $a · $manual")}
+    }
     New-SweepAction $panel (Get-SweepText '检测本机模型' 'Find local models') {
         try {
             foreach ($model in Get-SweepModels) {
