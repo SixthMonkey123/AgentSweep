@@ -49,6 +49,122 @@ struct RunInfo: Decodable, Identifiable {
   }
   var folder: String { URL(fileURLWithPath: cwd).lastPathComponent }
 }
+enum FileCategory: String, CaseIterable {
+  case all, doc, image, video, audio, archive, code, logCache, folder, other
+  var label: String {
+    switch self {
+    case .all: return L("全部类别", "All types")
+    case .doc: return L("文档", "Documents")
+    case .image: return L("图片", "Images")
+    case .video: return L("视频", "Videos")
+    case .audio: return L("音频", "Audio")
+    case .archive: return L("压缩与安装包", "Archives & Installers")
+    case .code: return L("代码与数据", "Code & Data")
+    case .logCache: return L("缓存与日志", "Cache & Logs")
+    case .folder: return L("文件夹", "Folders")
+    case .other: return L("其他", "Other")
+    }
+  }
+}
+
+enum FileFilter {
+  static let commonExtensions = [
+    "pdf", "pptx", "docx", "xlsx", "zip", "dmg", "mp4", "mov",
+    "png", "jpg", "jpeg", "log", "jsonl", "tmp", "md", "json",
+  ]
+
+  static func normalizedExtension(for path: String) -> String {
+    let ext = url(path).pathExtension.lowercased()
+    return ext.isEmpty ? "<none>" : ext
+  }
+
+  static func category(for row: ResultFile) -> FileCategory {
+    let ext = url(row.path).pathExtension.lowercased()
+    if row.detail.contains("过程缓存目录") { return .logCache }
+    if ["log", "tmp", "temp", "bak", "swp", "swo", "part", "crdownload"].contains(ext)
+      || row.detail.contains("临时/日志")
+    {
+      return .logCache
+    }
+    if [
+      "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "key", "pages", "numbers",
+      "md", "txt", "rtf", "csv", "epub",
+    ].contains(ext) {
+      return .doc
+    }
+    if [
+      "jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "bmp", "tiff", "tif", "svg", "psd",
+    ].contains(ext) {
+      return .image
+    }
+    if ["mp4", "mov", "mkv", "avi", "webm", "m4v", "flv", "wmv", "ts"].contains(ext) {
+      return .video
+    }
+    if ["mp3", "m4a", "wav", "flac", "aac", "ogg", "opus", "wma"].contains(ext) {
+      return .audio
+    }
+    if [
+      "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "dmg", "pkg", "iso", "apk", "ipa",
+    ].contains(ext) {
+      return .archive
+    }
+    if [
+      "swift", "rs", "py", "js", "ts", "tsx", "jsx", "json", "jsonl", "yaml", "yml", "toml",
+      "xml", "html", "htm", "css", "sql", "sqlite", "db", "sh", "zsh", "c", "cpp", "h",
+      "java", "go", "kt", "rb", "php",
+    ].contains(ext) {
+      return .code
+    }
+    if ext.isEmpty && (row.detail.contains("目录") || isDir(row.path)) {
+      return .folder
+    }
+    return .other
+  }
+
+  static func effectiveTier(
+    for row: ResultFile,
+    aiVerdicts: [String: AIVerdict],
+    dupGuides: [String: DuplicateGuidance]
+  ) -> String? {
+    if let ai = aiVerdicts[row.path] {
+      switch ai.action {
+      case .delete: return "safe"
+      case .review: return "caution"
+      case .keep: return "keep"
+      }
+    }
+    if let t = row.tier, !t.isEmpty { return t }
+    if let dg = dupGuides[row.path] { return dg.tier.rawValue }
+    return nil
+  }
+
+  static func apply(
+    rows: [ResultFile],
+    onlySelected: Bool,
+    selectedPaths: Set<String>,
+    tierFilter: String,
+    categoryFilter: String,
+    extFilter: String,
+    aiVerdicts: [String: AIVerdict],
+    dupGuides: [String: DuplicateGuidance]
+  ) -> [ResultFile] {
+    rows.filter { row in
+      if onlySelected && !selectedPaths.contains(row.path) { return false }
+      if tierFilter != "all" {
+        guard effectiveTier(for: row, aiVerdicts: aiVerdicts, dupGuides: dupGuides) == tierFilter
+        else { return false }
+      }
+      if categoryFilter != "all" && category(for: row).rawValue != categoryFilter {
+        return false
+      }
+      if !extFilter.isEmpty && normalizedExtension(for: row.path) != extFilter {
+        return false
+      }
+      return true
+    }
+  }
+}
+
 struct ResultFile: Decodable, Identifiable {
   let path, detail: String
   let size: Int64
@@ -90,10 +206,22 @@ final class Workspace: ObservableObject {
   @Published var scanning = false
   @Published var writer = ""
   @Published var cacheTierFilter = "all"
+  @Published var onlySelected = false
+  @Published var categoryFilter = "all"
+  @Published var extFilter = ""
   @Published var staleDays = 30
   @Published var staleMinMB = 10
   @Published var selectedPaths = Set<String>()
   @Published var aiVerdicts = [String: AIVerdict]()
+  var hasActiveFilters: Bool {
+    onlySelected || cacheTierFilter != "all" || categoryFilter != "all" || !extFilter.isEmpty
+  }
+  func resetFilters() {
+    onlySelected = false
+    cacheTierFilter = "all"
+    categoryFilter = "all"
+    extFilter = ""
+  }
   var scanRoots: [String] { folders.isEmpty ? [home] : folders }
   var scopeLabel: String {
     if folders.isEmpty { return L("默认全盘", "Full disk") }
@@ -117,6 +245,10 @@ final class Workspace: ObservableObject {
     var rows: [ResultFile]
     var info: String
     var aiVerdicts: [String: AIVerdict] = [:]
+    var onlySelected: Bool = false
+    var cacheTierFilter: String = "all"
+    var categoryFilter: String = "all"
+    var extFilter: String = ""
   }
   var modeCache = [Int: ModeSnapshot]()
   var onWorkspaceDirs: (([String]) -> Void)?
@@ -231,29 +363,38 @@ final class Workspace: ObservableObject {
   }
   func saveCurrentMode() {
     modeCache[mode] = ModeSnapshot(
-      folders: folders, query: query, rows: rows, info: info, aiVerdicts: aiVerdicts)
+      folders: folders, query: query, rows: rows, info: info, aiVerdicts: aiVerdicts,
+      onlySelected: onlySelected, cacheTierFilter: cacheTierFilter,
+      categoryFilter: categoryFilter, extFilter: extFilter)
   }
   func switchMode(_ newMode: Int) {
     guard newMode != mode else { return }
     modeCache[mode] = ModeSnapshot(
-      folders: folders, query: query, rows: rows, info: info, aiVerdicts: aiVerdicts)
+      folders: folders, query: query, rows: rows, info: info, aiVerdicts: aiVerdicts,
+      onlySelected: onlySelected, cacheTierFilter: cacheTierFilter,
+      categoryFilter: categoryFilter, extFilter: extFilter)
     selectedPaths.removeAll()
     mode = newMode
     if let snap = modeCache[newMode], snap.folders == folders && snap.query == query {
       rows = snap.rows
       info = snap.info
       aiVerdicts = snap.aiVerdicts
+      onlySelected = snap.onlySelected
+      cacheTierFilter = snap.cacheTierFilter
+      categoryFilter = snap.categoryFilter
+      extFilter = snap.extFilter
     } else {
       rows = []
       info = ""
       aiVerdicts = [:]
+      resetFilters()
     }
   }
   func openStaleSearch(days: Int) {
     staleDays = days
     folders = []
     query = ""
-    cacheTierFilter = "all"
+    resetFilters()
     selectedPaths.removeAll()
     mode = 8
     page = 2
@@ -277,6 +418,7 @@ final class Workspace: ObservableObject {
     rows = []
     selectedPaths.removeAll()
     aiVerdicts = [:]
+    resetFilters()
     info = L("正在扫描 \(scopeDesc)…", "Scanning \(scopeDesc)…")
     job = call(["scan", String(activeMode), activeQuery, arg4, arg5] + rootsToScan) { r in
       if activeMode == 8, let rawRows = r.rows, !rawRows.isEmpty {

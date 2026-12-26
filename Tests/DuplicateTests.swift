@@ -152,6 +152,31 @@ import Foundation
     try Data(fencedReply.utf8).write(to: files.verdictURL)
     let fromDisk = try String(contentsOf: files.verdictURL, encoding: .utf8)
     precondition(batchReq.parseVerdicts(fromDisk, agentName: "WorkBuddy", requireMatchingRequestID: true)?.verdicts.count == 2)
-    print("PASS similar-duplicate review, package-content prompt, local guidance, default full-disk scope, batch Agent reverse-call, and non-exact move retaining one")
+    // Test FileFilter category, extension, selected-only, and AI-override tier filtering
+    let filterRows = [
+      ResultFile(path: "/f/report.pdf", detail: "x", size: 100, group: 0, tier: "keep"),
+      ResultFile(path: "/f/slide.pptx", detail: "x", size: 100, group: 0, tier: "caution"),
+      ResultFile(path: "/f/shot.png", detail: "x", size: 100, group: 0),
+      ResultFile(path: "/f/clip.mp4", detail: "x", size: 100, group: 0),
+      ResultFile(path: "/f/app.dmg", detail: "x", size: 100, group: 0, tier: "safe"),
+      ResultFile(path: "/f/run.jsonl", detail: "x", size: 100, group: 0),
+      ResultFile(path: "/f/debug.log", detail: "临时/日志文件", size: 100, group: 0, tier: "safe"),
+    ]
+    precondition(FileFilter.category(for: filterRows[0]) == .doc)
+    precondition(FileFilter.category(for: filterRows[2]) == .image)
+    precondition(FileFilter.category(for: filterRows[3]) == .video)
+    precondition(FileFilter.category(for: filterRows[4]) == .archive)
+    precondition(FileFilter.category(for: filterRows[5]) == .code)
+    precondition(FileFilter.category(for: filterRows[6]) == .logCache)
+    let aiOverride = [
+      "/f/report.pdf": AIVerdict(
+        path: "/f/report.pdf", action: .delete, reason: "old copy", agent: "Codex", time: Date())
+    ]
+    let filteredAI = FileFilter.apply(
+      rows: filterRows, onlySelected: true, selectedPaths: ["/f/report.pdf", "/f/slide.pptx"],
+      tierFilter: "safe", categoryFilter: "doc", extFilter: "pdf",
+      aiVerdicts: aiOverride, dupGuides: [:])
+    precondition(filteredAI.map(\.path) == ["/f/report.pdf"])
+    print("PASS similar-duplicate review, package-content prompt, local guidance, default full-disk scope, batch Agent reverse-call, composable FileFilter, and non-exact move retaining one")
   }
 }
