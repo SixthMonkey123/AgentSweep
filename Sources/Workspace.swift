@@ -63,6 +63,7 @@ struct EngineReply: Decodable {
   var rows: [ResultFile]?
   var skipped, total: Int?
   var truncated: Bool?
+  var agent_protected: Int?
   var error: String?
 }
 let agents = ["Codex", "WorkBuddy", "WorkBuddyAI", "Antigravity", "DeepSeek"]
@@ -91,6 +92,7 @@ final class Workspace: ObservableObject {
   @Published var cacheTierFilter = "all"
   @Published var staleDays = 30
   @Published var staleMinMB = 10
+  @Published var selectedPaths = Set<String>()
   var scanRoots: [String] { folders.isEmpty ? [home] : folders }
   var scopeLabel: String {
     if folders.isEmpty { return L("默认全盘", "Full disk") }
@@ -231,6 +233,7 @@ final class Workspace: ObservableObject {
   func switchMode(_ newMode: Int) {
     guard newMode != mode else { return }
     modeCache[mode] = ModeSnapshot(folders: folders, query: query, rows: rows, info: info)
+    selectedPaths.removeAll()
     mode = newMode
     if let snap = modeCache[newMode], snap.folders == folders && snap.query == query {
       rows = snap.rows
@@ -245,6 +248,7 @@ final class Workspace: ObservableObject {
     folders = []
     query = ""
     cacheTierFilter = "all"
+    selectedPaths.removeAll()
     mode = 8
     page = 2
     search()
@@ -255,6 +259,7 @@ final class Workspace: ObservableObject {
     let activeFolders = folders
     let rootsToScan = scanRoots
     let activeQuery = query
+    let activeStaleDays = staleDays
     let arg4 = activeMode == 8 ? String(staleDays) : String(since)
     let arg5 = activeMode == 8 ? String(staleMinMB) : String(until)
     let scopeDesc = activeFolders.isEmpty
@@ -264,27 +269,62 @@ final class Workspace: ObservableObject {
         : L("已选 \(activeFolders.count) 项", "\(activeFolders.count) locations"))
     scanning = true
     rows = []
+    selectedPaths.removeAll()
     info = L("正在扫描 \(scopeDesc)…", "Scanning \(scopeDesc)…")
     job = call(["scan", String(activeMode), activeQuery, arg4, arg5] + rootsToScan) { r in
-      self.job = nil
-      self.scanning = false
-      self.rows = r.rows ?? []
-      let count = r.total ?? 0
-      let skipped = r.skipped ?? 0
-      if let err = r.error {
-        self.info = err
-      } else {
-        var msg = L(
-          "范围：\(scopeDesc) · 匹配 \(count) 项 · 显示 \(self.rows.count) 项 · 跳过 \(skipped) 项",
-          "Scope: \(scopeDesc) · \(count) matches · \(self.rows.count) shown · \(skipped) skipped")
-        if r.truncated == true {
-          msg += L(" · 已达扫描上限，可指定目录缩小范围", " · Hit scan limit, narrow scope for more")
+      if activeMode == 8, let rawRows = r.rows, !rawRows.isEmpty {
+        let cutoff = Date().timeIntervalSince1970 - Double(max(1, activeStaleDays)) * 86_400
+        DispatchQueue.global(qos: .utility).async {
+          var filtered = [ResultFile]()
+          var spotProtected = 0
+          for row in rawRows {
+            if spotlightLastUsed(row.path) >= cutoff {
+              spotProtected += 1
+            } else {
+              filtered.append(row)
+            }
+          }
+          DispatchQueue.main.async {
+            self.finishSearch(
+              activeMode: activeMode, activeFolders: activeFolders, activeQuery: activeQuery,
+              scopeDesc: scopeDesc, reply: r, rows: filtered, spotlightProtected: spotProtected)
+          }
         }
-        self.info = msg
+      } else {
+        self.finishSearch(
+          activeMode: activeMode, activeFolders: activeFolders, activeQuery: activeQuery,
+          scopeDesc: scopeDesc, reply: r, rows: r.rows ?? [], spotlightProtected: 0)
       }
-      self.modeCache[activeMode] = ModeSnapshot(
-        folders: activeFolders, query: activeQuery, rows: self.rows, info: self.info)
     }
+  }
+  private func finishSearch(
+    activeMode: Int, activeFolders: [String], activeQuery: String,
+    scopeDesc: String, reply r: EngineReply, rows filtered: [ResultFile], spotlightProtected: Int
+  ) {
+    self.job = nil
+    self.scanning = false
+    self.rows = filtered
+    let count = r.total ?? 0
+    let skipped = r.skipped ?? 0
+    let protectedTotal = (r.agent_protected ?? 0) + spotlightProtected
+    if let err = r.error {
+      self.info = err
+    } else {
+      var msg = L(
+        "范围：\(scopeDesc) · 匹配 \(count) 项 · 显示 \(self.rows.count) 项 · 跳过 \(skipped) 项",
+        "Scope: \(scopeDesc) · \(count) matches · \(self.rows.count) shown · \(skipped) skipped")
+      if activeMode == 8 && protectedTotal > 0 {
+        msg += L(
+          " · 已保护近期本地/Agent打开文件 \(protectedTotal) 项",
+          " · Protected \(protectedTotal) recently opened")
+      }
+      if r.truncated == true {
+        msg += L(" · 已达扫描上限，可指定目录缩小范围", " · Hit scan limit, narrow scope for more")
+      }
+      self.info = msg
+    }
+    self.modeCache[activeMode] = ModeSnapshot(
+      folders: activeFolders, query: activeQuery, rows: self.rows, info: self.info)
   }
 }
 struct WorkspaceView: View {

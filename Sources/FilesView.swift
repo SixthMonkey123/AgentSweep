@@ -54,6 +54,7 @@ struct FilesView: View {
   func resetScope(_ newFolders: [String]) {
     w.folders = newFolders
     w.rows = []
+    w.selectedPaths.removeAll()
     w.info = ""
     w.modeCache.removeAll()
   }
@@ -99,8 +100,8 @@ struct FilesView: View {
         "Finds build/agent process cache directories and loose temp/log files, sorted largest first.")
     case 8:
       return L(
-        "按最后访问/修改时间查找长期未打开的大文件（自动标记缓存/安装包/Agent过程文件与个人文件），按体积降序排列。",
-        "Finds large files untouched for the chosen period, sorted largest first with safe/caution/keep guidance.")
+        "同时核对本地应用打开记录（Spotlight / 访问时间）与 Agent 工具访问痕迹（Codex / Antigravity / WorkBuddy / DeepSeek / Claude），任一方近期打开过均不计入长期未用。",
+        "Checks both macOS local app opens (Spotlight / access time) and Agent tool traces; recently opened files are excluded.")
     default:
       return L("按本轮起止时间匹配，可能包含其他任务的文件。", "Matches by time only. Other tasks may be included.")
     }
@@ -125,11 +126,70 @@ struct FilesView: View {
     do {
       try fm.trashItem(at: url(p), resultingItemURL: nil)
       w.rows.removeAll { $0.path == p }
+      w.selectedPaths.remove(p)
       w.saveCurrentMode()
       w.info = L("已移入废纸篓：\(url(p).lastPathComponent)", "Moved to Trash: \(url(p).lastPathComponent)")
     } catch {
       w.info = L("移入废纸篓失败：", "Failed to move to Trash: ") + error.localizedDescription
     }
+  }
+
+  func batchTrashItems(_ items: [ResultFile]) {
+    guard !items.isEmpty else { return }
+    if canReviewGroup {
+      let allByGroup = Dictionary(grouping: w.rows.filter { $0.group > 0 }, by: \.group)
+      let selByGroup = Dictionary(grouping: items.filter { $0.group > 0 }, by: \.group)
+      for (g, selRows) in selByGroup {
+        if let allRows = allByGroup[g], selRows.count >= allRows.count {
+          ask(
+            L("至少需保留一份", "Keep at least one"),
+            L(
+              "重复组 #\(g) 不能全部删除，请至少取消勾选 1 份保留为主版本。",
+              "Duplicate group #\(g) cannot be completely removed. Keep at least one copy."))
+          return
+        }
+      }
+    }
+    let valid = items.filter { safePath($0.path) }
+    guard !valid.isEmpty else {
+      w.info = L("所选路径无效或为符号链接，已跳过。", "Selected paths are invalid or symlinks.")
+      return
+    }
+    let totalBytes = valid.reduce(Int64(0)) { $0 + max(0, $1.size) }
+    var preview = valid.prefix(5).map(\.path).joined(separator: "\n")
+    if valid.count > 5 {
+      preview += L("\n… 以及其余 \(valid.count - 5) 项", "\n… and \(valid.count - 5) more")
+    }
+    let choice = ask(
+      L("将所选的 \(valid.count) 项移入废纸篓？", "Move \(valid.count) selected items to Trash?"),
+      L("合计 \(bytes(totalBytes))\n", "Total \(bytes(totalBytes))\n")
+        + preview
+        + "\n"
+        + L("移入废纸篓后可随时放回，清空废纸篓才会释放空间。", "Recoverable from Trash until emptied."),
+      [L("移入废纸篓", "Move to Trash"), L("取消", "Cancel")])
+    guard choice == 0 else { return }
+    var moved = Set<String>()
+    var skipped = items.count - valid.count
+    for r in valid {
+      do {
+        try fm.trashItem(at: url(r.path), resultingItemURL: nil)
+        moved.insert(r.path)
+      } catch {
+        skipped += 1
+      }
+    }
+    if canReviewGroup {
+      let remaining = w.rows.filter { !moved.contains($0.path) }
+      let counts = Dictionary(grouping: remaining, by: \.group).mapValues(\.count)
+      w.rows = remaining.filter { $0.group == 0 || counts[$0.group, default: 0] > 1 }
+    } else {
+      w.rows.removeAll { moved.contains($0.path) }
+    }
+    w.selectedPaths.subtract(moved)
+    w.saveCurrentMode()
+    w.info = L(
+      "已批量移入废纸篓 \(moved.count) 项 · 跳过 \(skipped) 项。可从废纸篓放回。",
+      "Moved \(moved.count) items to Trash · skipped \(skipped). Restore from Trash.")
   }
 
   var body: some View {
@@ -325,6 +385,65 @@ struct FilesView: View {
         }
         let results = visibleRows
         let dupGuides = duplicateGuidanceMap
+        let selected = results.filter { w.selectedPaths.contains($0.path) }
+        let selectedBytes = selected.reduce(Int64(0)) { $0 + max(0, $1.size) }
+        let allSelected = !results.isEmpty && selected.count == results.count
+        if !results.isEmpty {
+          HStack(spacing: 8) {
+            Button(allSelected ? L("取消全选", "Clear") : L("全选 (\(results.count))", "Select all (\(results.count))")) {
+              if allSelected {
+                w.selectedPaths.subtract(results.map(\.path))
+              } else {
+                w.selectedPaths.formUnion(results.map(\.path))
+              }
+            }.controlSize(.small)
+            if w.mode == 6 || w.mode == 8 {
+              Button(L("选「建议可清」", "Select Safe")) {
+                let safePaths = results.filter { ($0.tier ?? "") == "safe" }.map(\.path)
+                w.selectedPaths = Set(safePaths)
+              }.controlSize(.small)
+            } else if canReviewGroup {
+              Button(L("选「建议可删」", "Select Redundant")) {
+                let recPaths = results.filter {
+                  dupGuides[$0.path]?.tier == .safe && dupGuides[$0.path]?.isKeeper == false
+                }.map(\.path)
+                w.selectedPaths = Set(recPaths)
+              }.controlSize(.small)
+            }
+            if !selected.isEmpty {
+              Text(
+                L("已选 \(selected.count) 项 · \(bytes(selectedBytes))", "\(selected.count) selected · \(bytes(selectedBytes))")
+              ).font(.caption.weight(.medium)).foregroundStyle(sea).monospacedDigit()
+            }
+            Spacer()
+            if canReviewGroup {
+              Button(L("复核所选…", "Review…")) {
+                if let first = selected.first(where: { $0.group > 0 }) {
+                  review = CopyReview(
+                    rows: w.rows.filter { $0.group == first.group }, enabled: w.enabled,
+                    tasks: w.tasks, exactBytes: w.mode == 1)
+                }
+              }.controlSize(.small).disabled(selected.isEmpty || !selected.contains { $0.group > 0 })
+            }
+            Button(L("移入废纸篓…", "Trash…")) {
+              batchTrashItems(selected)
+            }.controlSize(.small).disabled(selected.isEmpty)
+            Button {
+              FinderActions.copy(selected.map(\.path).joined(separator: "\n"))
+            } label: {
+              Image(systemName: "doc.on.doc")
+            }.controlSize(.small).disabled(selected.isEmpty)
+              .help(L("复制所选路径", "Copy selected paths"))
+            Button {
+              FinderActions.revealAll(selected.map(\.path))
+            } label: {
+              Image(systemName: "folder")
+            }.controlSize(.small).disabled(selected.isEmpty)
+              .help(L("在访达中显示所选项目", "Reveal selected in Finder"))
+          }
+          .padding(.horizontal, 10).padding(.vertical, 6)
+          .background(.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        }
         if results.isEmpty {
           Text(
             w.mode == 6
@@ -338,7 +457,17 @@ struct FilesView: View {
             ForEach(results) { r in
               let cacheGuide = (w.mode == 6 || w.mode == 8) ? DeletionAdvice.forResultFile(r) : nil
               let dupGuide = canReviewGroup && r.group > 0 ? dupGuides[r.path] : nil
+              let isSelected = w.selectedPaths.contains(r.path)
               HStack(spacing: 12) {
+                Toggle(
+                  "",
+                  isOn: Binding(
+                    get: { isSelected },
+                    set: { on in
+                      if on { w.selectedPaths.insert(r.path) } else { w.selectedPaths.remove(r.path) }
+                    })
+                ).toggleStyle(.checkbox).labelsHidden()
+                  .accessibilityLabel(L("选择", "Select") + " " + URL(fileURLWithPath: r.path).lastPathComponent)
                 if r.group > 0 { Badge(text: "#\(r.group)", color: sea) }
                 if w.mode == 2 || w.mode == 4 { SweepThumb(path: r.path) }
                 VStack(alignment: .leading, spacing: 4) {
@@ -379,7 +508,7 @@ struct FilesView: View {
                     }
                   }
                 }
-                if w.mode == 6 || w.mode == 8 {
+                if !canReviewGroup {
                   Button(L("移入废纸篓…", "Trash…")) { trashItem(r) }
                 }
                 Button {
@@ -393,7 +522,8 @@ struct FilesView: View {
                   Image(systemName: "folder")
                 }.help(L("在访达中显示", "Reveal in Finder"))
               }.padding(12).background(
-                .secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                (isSelected ? sea.opacity(0.11) : Color.secondary.opacity(0.07)),
+                in: RoundedRectangle(cornerRadius: 10))
             }
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

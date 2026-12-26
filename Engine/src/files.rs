@@ -1223,6 +1223,273 @@ pub(crate) fn inspect(args: &[String]) -> R<V> {
     }))
 }
 // ---------------------------------------------------------------------------
+// Agent 内置工具近期打开/访问路径提取（recent-opens + mode 8 保护）
+// ---------------------------------------------------------------------------
+
+fn decode_percent_spaces(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(val) = u8::from_str_radix(hex, 16) {
+                    if val == b' ' {
+                        out.push(' ');
+                        i += 3;
+                        continue;
+                    }
+                    if val < 128 && val.is_ascii_graphic() {
+                        out.push(val as char);
+                        i += 3;
+                        continue;
+                    }
+                }
+            }
+        }
+        // 安全按 UTF-8 字符步进
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+fn is_path_delim(c: char, allow_space: bool) -> bool {
+    if c.is_control() {
+        return true;
+    }
+    if matches!(
+        c,
+        '"' | '\'' | '`' | '<' | '>' | '|' | '*' | '?' | '\\' | '\n' | '\r' | '\t' | '\0'
+    ) {
+        return true;
+    }
+    if !allow_space && c == ' ' {
+        return true;
+    }
+    false
+}
+
+fn extract_home_paths_from_bytes(buf: &[u8], home_prefix: &str, out: &mut HashSet<PathBuf>) {
+    let text = String::from_utf8_lossy(buf);
+    let mut search_from = 0usize;
+    while let Some(rel_idx) = text[search_from..].find(home_prefix) {
+        let start = search_from + rel_idx;
+        let prev_byte = if start > 0 {
+            text.as_bytes()[start - 1]
+        } else {
+            0
+        };
+        let is_file_uri = start >= 7 && &text.as_bytes()[start - 7..start] == b"file://";
+        let allow_space = is_file_uri || matches!(prev_byte, b'"' | b'\'' | b'`');
+        let slice = &text[start..];
+        let mut end = slice.len();
+        for (off, ch) in slice.char_indices() {
+            if off >= 1024 || is_path_delim(ch, allow_space) {
+                end = off;
+                break;
+            }
+        }
+        let mut candidate = &slice[..end];
+        if let Some(hash_pos) = candidate.find("#L") {
+            candidate = &candidate[..hash_pos];
+        } else if let Some(hash_pos) = candidate.find('#') {
+            if is_file_uri {
+                candidate = &candidate[..hash_pos];
+            }
+        }
+        candidate = candidate.trim_end_matches(|c: char| {
+            matches!(c, ',' | ';' | '.' | ')' | ']' | '}' | ':' | ' ')
+        });
+        if candidate.len() > home_prefix.len() && candidate.len() <= 1024 {
+            let cleaned = if is_file_uri && candidate.contains('%') {
+                decode_percent_spaces(candidate)
+            } else {
+                candidate.to_string()
+            };
+            if !cleaned.contains("..") {
+                out.insert(PathBuf::from(cleaned));
+            }
+        }
+        search_from = start + home_prefix.len();
+        if search_from >= text.len() {
+            break;
+        }
+    }
+}
+
+fn scan_trace_file(path: &Path, size: u64, home_prefix: &str, out: &mut HashSet<PathBuf>) {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut f) = File::open(path) else {
+        return;
+    };
+    const FULL_LIMIT: u64 = 16 * 1024 * 1024;
+    const HEAD_BYTES: usize = 2 * 1024 * 1024;
+    const TAIL_BYTES: u64 = 14 * 1024 * 1024;
+    if size <= FULL_LIMIT {
+        let mut buf = Vec::with_capacity(size.min(FULL_LIMIT) as usize);
+        if f.read_to_end(&mut buf).is_ok() {
+            extract_home_paths_from_bytes(&buf, home_prefix, out);
+        }
+    } else {
+        let mut head = vec![0u8; HEAD_BYTES];
+        if let Ok(n) = f.read(&mut head) {
+            extract_home_paths_from_bytes(&head[..n], home_prefix, out);
+        }
+        if f.seek(SeekFrom::End(-(TAIL_BYTES as i64))).is_ok() {
+            let mut tail = Vec::with_capacity(TAIL_BYTES as usize);
+            if f.read_to_end(&mut tail).is_ok() {
+                extract_home_paths_from_bytes(&tail, home_prefix, out);
+            }
+        }
+    }
+}
+
+fn collect_agent_recent_paths(cutoff: u64) -> (HashSet<PathBuf>, usize) {
+    let home_dir = home();
+    let home_prefix = format!("{}/", home_dir.to_string_lossy().trim_end_matches('/'));
+    let mut out = HashSet::new();
+
+    // 来源 1：AgentSweep 自身记录的任务输出与工作目录
+    let tasks_path = store().join("tasks.json");
+    if let Ok(raw) = fs::read(&tasks_path) {
+        if let Ok(v) = serde_json::from_slice::<V>(&raw) {
+            if let Some(arr) = v["tasks"].as_array() {
+                for t in arr {
+                    let t_time = t["time"].as_u64().unwrap_or(0);
+                    if t_time >= cutoff {
+                        if let Some(cwd) = t["cwd"].as_str() {
+                            if !cwd.is_empty() {
+                                out.insert(PathBuf::from(cwd));
+                            }
+                        }
+                        if let Some(outs) = t["outputs"].as_array() {
+                            for o in outs {
+                                if let Some(s) = o.as_str() {
+                                    if !s.is_empty() {
+                                        out.insert(PathBuf::from(s));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 来源 2：收集近期修改的 Agent 会话与访问痕迹文件
+    let mut candidates: Vec<(u64, u64, PathBuf)> = Vec::new();
+    let direct_files = [
+        ".workbuddy/recent-visits.json",
+        ".workbuddy-ai/recent-visits.json",
+    ];
+    for rel in direct_files {
+        let p = home_dir.join(rel);
+        if let Ok(m) = fs::metadata(&p) {
+            if m.is_file() {
+                let mt = m
+                    .modified()
+                    .ok()
+                    .and_then(|x| x.duration_since(UNIX_EPOCH).ok())
+                    .map(|v| v.as_secs())
+                    .unwrap_or(0);
+                if mt >= cutoff {
+                    candidates.push((mt, m.len(), p));
+                }
+            }
+        }
+    }
+
+    let trace_dirs = [
+        (".codex/sessions", false),
+        (".workbuddy/projects", false),
+        (".workbuddy/file-tree-manifests", false),
+        (".workbuddy/artifact-index", false),
+        (".workbuddy-ai/projects", false),
+        (".dsh/sessions", false),
+        (".claude/projects", false),
+        (".gemini/antigravity/brain", true),
+    ];
+    for (rel, is_brain) in trace_dirs {
+        let dir = home_dir.join(rel);
+        if !dir.is_dir() {
+            continue;
+        }
+        for e in WalkDir::new(&dir).follow_root_links(false).into_iter().flatten() {
+            let Ok(m) = e.metadata() else { continue };
+            if !m.is_file() || m.is_symlink() {
+                continue;
+            }
+            let p = e.path();
+            let name = e.file_name().to_string_lossy();
+            let ext = p
+                .extension()
+                .map(|s| s.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if ext != "json" && ext != "jsonl" {
+                continue;
+            }
+            if is_brain {
+                if name == "transcript_full.jsonl"
+                    && p.parent().is_some_and(|par| par.join("transcript.jsonl").is_file())
+                {
+                    continue;
+                }
+                if name != "transcript.jsonl" && ext == "jsonl" {
+                    continue;
+                }
+            }
+            let mt = m
+                .modified()
+                .ok()
+                .and_then(|x| x.duration_since(UNIX_EPOCH).ok())
+                .map(|v| v.as_secs())
+                .unwrap_or(0);
+            if mt >= cutoff {
+                candidates.push((mt, m.len(), p.to_path_buf()));
+            }
+        }
+    }
+
+    candidates.sort_by(|a, b| b.0.cmp(&a.0));
+    const MAX_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
+    let mut total_bytes = 0u64;
+    let mut scanned = 0usize;
+    for (_, sz, p) in candidates {
+        let charge = sz.min(16 * 1024 * 1024);
+        if total_bytes.saturating_add(charge) > MAX_TOTAL_BYTES && scanned > 0 {
+            break;
+        }
+        total_bytes = total_bytes.saturating_add(charge);
+        scan_trace_file(&p, sz, &home_prefix, &mut out);
+        scanned += 1;
+    }
+    (out, scanned)
+}
+
+pub(crate) fn recent_opens(args: &[String]) -> R<V> {
+    let days = args
+        .get(2)
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(30)
+        .max(1);
+    let cutoff = now().saturating_sub(days.saturating_mul(86_400));
+    let (set, scanned_files) = collect_agent_recent_paths(cutoff);
+    let mut paths: Vec<String> = set
+        .iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
+    paths.sort();
+    Ok(json!({
+        "paths": paths,
+        "count": paths.len(),
+        "scanned_files": scanned_files,
+    }))
+}
+
+// ---------------------------------------------------------------------------
 // 历史长期未打开大文件扫描（mode = 8）
 // ---------------------------------------------------------------------------
 
@@ -1309,10 +1576,13 @@ fn scan_stale_files(
         .as_secs();
     let age_days_req = if min_age_days == 0 { 30 } else { min_age_days };
     let min_age_secs = age_days_req.saturating_mul(86_400);
+    let cutoff = now.saturating_sub(min_age_secs);
+    let (agent_recent, _) = collect_agent_recent_paths(cutoff);
     let min_bytes = (if min_size_mb == 0 { 10 } else { min_size_mb }).saturating_mul(1_000_000);
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
     let mut skipped = 0usize;
+    let mut agent_protected = 0usize;
     let mut visited = 0usize;
     let mut truncated = false;
     'outer: for root in roots {
@@ -1368,6 +1638,10 @@ fn scan_stale_files(
                 .unwrap_or(0);
             let last_touch = mtime.max(atime);
             if last_touch > 0 && now.saturating_sub(last_touch) >= min_age_secs {
+                if agent_recent.contains(&path) {
+                    agent_protected += 1;
+                    continue;
+                }
                 if fuzzy(&path.to_string_lossy(), query) && seen.insert(path.clone()) {
                     let age_days = now.saturating_sub(last_touch) / 86_400;
                     let (tier, detail, advice) = classify_stale_file(&path, age_days);
@@ -1386,7 +1660,13 @@ fn scan_stale_files(
     rows.sort_by(|a, b| b.size.cmp(&a.size).then(a.path.cmp(&b.path)));
     let total = rows.len();
     rows.truncate(1000);
-    Ok(json!({"rows": rows, "total": total, "skipped": skipped, "truncated": truncated}))
+    Ok(json!({
+        "rows": rows,
+        "total": total,
+        "skipped": skipped,
+        "truncated": truncated,
+        "agent_protected": agent_protected,
+    }))
 }
 
 pub(crate) fn scan(args: &[String]) -> R<V> {
@@ -1886,5 +2166,14 @@ mod tests {
         assert!(find("tiny_old.dmg").is_none());
         assert_eq!(v["truncated"].as_bool(), Some(false));
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn stale_mode_respects_agent_tool_open_traces() {
+        let mut extracted = HashSet::new();
+        let sample = br#"{"tool":"read_file","path":"/Users/tester/Docs/My Report.pdf"} file:///Users/tester/Slides/Q4%20Deck.pptx#L1-L10"#;
+        extract_home_paths_from_bytes(sample, "/Users/tester/", &mut extracted);
+        assert!(extracted.contains(Path::new("/Users/tester/Docs/My Report.pdf")));
+        assert!(extracted.contains(Path::new("/Users/tester/Slides/Q4 Deck.pptx")));
     }
 }

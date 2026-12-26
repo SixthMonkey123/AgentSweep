@@ -401,6 +401,9 @@ fn run(args: &[String]) -> R<V> {
     if args.get(1).map(String::as_str) == Some("inspect") {
         return files::inspect(args);
     }
+    if args.get(1).map(String::as_str) == Some("recent-opens") {
+        return files::recent_opens(args);
+    }
     let arg = |n: usize| args.get(n).map(String::as_str).unwrap_or("");
     let source = arg(2);
     if arg(1) == "hook" {

@@ -1,5 +1,42 @@
+import CoreServices
 import CryptoKit
 import Foundation
+
+func spotlightLastUsed(_ path: String) -> Double {
+  guard let item = MDItemCreateWithURL(kCFAllocatorDefault, url(path) as CFURL),
+    let date = MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date
+  else { return 0 }
+  return date.timeIntervalSince1970
+}
+
+private struct RecentOpensReply: Decodable {
+  var paths: [String]?
+}
+
+func loadAgentRecentOpens(days: Int) -> Set<String> {
+  guard let helper = Bundle.main.executableURL?.deletingLastPathComponent()
+    .appendingPathComponent("agentsweep-core"),
+    fm.isExecutableFile(atPath: helper.path)
+  else { return [] }
+  let p = Process()
+  p.executableURL = helper
+  p.arguments = ["recent-opens", String(max(1, days))]
+  let pipe = Pipe()
+  p.standardOutput = pipe
+  p.standardError = FileHandle.nullDevice
+  p.standardInput = FileHandle.nullDevice
+  do {
+    try p.run()
+    let raw = pipe.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0,
+      let reply = try? JSONDecoder().decode(RecentOpensReply.self, from: raw)
+    else { return [] }
+    return Set(reply.paths ?? [])
+  } catch {
+    return []
+  }
+}
 
 struct Mark: Equatable {
   let inode: UInt64
@@ -50,7 +87,9 @@ func metadata(_ path: String) -> stat? {
   return x
 }
 // Walk normal files only. Metadata digest prevents clearing changed review entries.
-func measureWithStale(_ path: String, _ kind: Kind, staleCutoff: Double) -> (
+func measureWithStale(
+  _ path: String, _ kind: Kind, staleCutoff: Double, agentRecent: Set<String> = []
+) -> (
   mark: Mark?, staleSize: Int64, staleCount: Int
 ) {
   guard let start = metadata(path), safePath(path) else { return (nil, 0, 0) }
@@ -111,9 +150,11 @@ func measureWithStale(_ path: String, _ kind: Kind, staleCutoff: Double) -> (
       let fileBytes = Int64(st.st_blocks) * 512
       n += 1
       size += fileBytes
-      if staleCutoff > 0 && max(t, atime) < staleCutoff {
-        staleSize += fileBytes
-        staleCount += 1
+      if staleCutoff > 0 && max(t, atime) < staleCutoff && !agentRecent.contains(p) {
+        if fileBytes < 10_000_000 || spotlightLastUsed(p) < staleCutoff {
+          staleSize += fileBytes
+          staleCount += 1
+        }
       }
     }
   }
@@ -139,7 +180,7 @@ func slideFormat(_ p: String) -> Bool {
       && metadata(p + "/images/" + $0).map { $0.st_mode & S_IFMT == S_IFREG } == true
   }
 }
-func scanRoot(_ r: Root, staleCutoff: Double = 0) -> Row {
+func scanRoot(_ r: Root, staleCutoff: Double = 0, agentRecent: Set<String> = []) -> Row {
   var row = Row(root: r)
   guard isDir(r.path) else { return row }
   guard safePath(r.path) else {
@@ -147,7 +188,7 @@ func scanRoot(_ r: Root, staleCutoff: Double = 0) -> Row {
     return row
   }
   func account(_ p: String, _ type: Kind) {
-    let res = measureWithStale(p, type, staleCutoff: staleCutoff)
+    let res = measureWithStale(p, type, staleCutoff: staleCutoff, agentRecent: agentRecent)
     guard let m = res.mark else {
       row.incomplete = true
       return
@@ -211,9 +252,11 @@ func scanRoot(_ r: Root, staleCutoff: Double = 0) -> Row {
 }
 func scan(_ agents: [Agent], staleDays: Int = 30) -> [String: Report] {
   let cutoff = Date().timeIntervalSince1970 - Double(max(1, staleDays)) * 86_400
+  let agentRecent = loadAgentRecentOpens(days: staleDays)
   var map = [String: Report]()
   for a in agents {
-    let rows = roots(a).map { scanRoot($0, staleCutoff: cutoff) }.sorted { $0.size > $1.size }
+    let rows = roots(a).map { scanRoot($0, staleCutoff: cutoff, agentRecent: agentRecent) }
+      .sorted { $0.size > $1.size }
     map[a.id] = Report(rows: rows)
   }
   return map

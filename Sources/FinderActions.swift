@@ -25,6 +25,16 @@ enum FinderActions {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(path, forType: .string)
   }
+  static func revealAll(_ paths: [String]) {
+    let urls = paths.filter { fm.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+    guard !urls.isEmpty else {
+      ask(
+        L("找不到此位置", "Location unavailable"),
+        L("所选项目可能已被清理或无法访问。请刷新列表。", "Selected items may be gone or inaccessible. Refresh."))
+      return
+    }
+    NSWorkspace.shared.activateFileViewerSelecting(urls)
+  }
 }
 
 enum AdviceTier: String, CaseIterable {
