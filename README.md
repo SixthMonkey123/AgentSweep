@@ -6,13 +6,18 @@
 
 AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
 
-**[Previous public build 0.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [macOS (Apple silicon)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows read-only preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+**[Latest open-source release v0.4.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.0)** · [Previous v0.1.0-rc1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1) · [Checksums (v0.1.0-rc1)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
 
-## 0.4.0-rc6 · local build
+## What's new in 0.4.0 (Open-Source Local Edition)
 
 The Mac app stays in the Dock and menu bar. Click to reopen on the active desktop. Filter tasks by status and check each signal source. Connected Codex monitoring also reads recent local session metadata.
 
-Open Tasks for opt-in Codex, WorkBuddy, Antigravity and DeepSeek Harness monitoring. Open Disk Management for multi-folder search, exact copies, similar images, Office text versions and optional FFmpeg video comparison. Review the largest groups locally, choose Ollama or hand off a preview manually. Mac also supports a per-request Codex CLI call to OpenAI. [Roadmap](docs/ROADMAP.md). On Mac, review and confirm verified copies to move them to Trash. [Setup and limits](docs/WORKSPACE.md). The links above still point to 0.1. Local packages are in dist.
+- **Process cache detection & 3-tier guidance**: Detects per-Agent process caches, workspace caches, and arbitrary directories (`mode 6`), tagging entries as **Safe**, **Caution**, or **Keep** alongside surgical WorkBuddy/browser cache rules and **14 protected parent-folder/memory/database guardrails**.
+- **Default full-disk search with volume picker**: Scans `~` by default with smart exclusions (cloud drives, system paths, build dependencies) or switches to any mounted volume/folder.
+- **Stale unopened file alerts (`mode 8`)**: Tracks files untouched past a configurable threshold (default 30 days / 5 GB) while protecting files recently opened by macOS Spotlight or built-in Agent tools.
+- **Multi-select parity & composable filtering**: Bulk review, Trash move (keeping at least one copy per duplicate group), path copy, and reveal in Finder, combined with filters for selected items, tier, file category, and extension.
+- **Universal Agent reverse-call deep judgment (BYOK)**: Export structured review bundles (`~/.agentsweep/handoff/latest-review.json`) to Codex / Claude / Gemini CLI, local Ollama, desktop Agents (manual handoff with auto-watch return), or a custom CLI — clearly distinguishing AI verdicts from local rules.
+- **Disk Management comparisons**: Exact copies, similar names/versions (`mode 7`), ZIP/Office text previews, similar images, and optional FFmpeg video comparison. [Roadmap](docs/ROADMAP.md) · [Setup and limits](docs/WORKSPACE.md).
 
 ## Why this exists
 

@@ -1,7 +1,7 @@
 import AppKit
 
 let currentID = "org.agentsweep.desktop"
-let legacyID = "com.aisphere.AgentCacheAssistant"
+let legacyID = "org.agentsweep.legacy.AgentCacheAssistant"
 let sweepIDs = [currentID, legacyID]
 
 struct UpgradeError: LocalizedError {

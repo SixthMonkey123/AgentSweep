@@ -6,13 +6,18 @@
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
-**[旧版 0.1 下载](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1)** · [Mac（Apple 芯片）](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-macOS-arm64.zip) · [Windows 只读预览](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/AgentSweep-0.1.0-rc1-Windows-preview.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+**[最新开源版本 v0.4.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.0)** · [旧版 v0.1.0-rc1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1) · [v0.1.0-rc1 校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
 
-## 0.4.0-rc6 本地构建
+## 0.4.0 开源本地版更新亮点
 
 Mac 版常驻 Dock 和菜单栏，点击图标在当前桌面唤回。看板可按待处理、执行中、待核实和已结束筛选，并标明信息来源。启用 Codex 后也会只读核对近期本地会话状态。
 
-顶部新增「任务看板」和「磁盘管理」。可按应用接入任务提醒，按目录搜索、查重复、比对相似图片、Office 文本和视频。完全重复按副本大小列出前三组，可用本机模型或手动交接。Mac 可在逐次同意后直接调用 Codex 辅助查找和复核。参见[后续计划](docs/ROADMAP.md)。Mac 需勾选并确认才会把所选副本移入废纸篓。详见[接入与功能边界](docs/WORKSPACE.md)。上方链接为旧版，当前本地包放在 dist。
+- **过程缓存检测与三级删留建议**：覆盖各 Agent 过程目录、看板工作区过程缓存及任意目录扫描（`mode 6`），标注「建议可清 / 按需清理 / 建议保留」；内置 WorkBuddy / 浏览器精准瘦身规则与 **14 类核心父目录/记忆/数据库防误删护栏**。
+- **默认全盘搜索与范围菜单**：默认扫描用户目录 `~`（自动跳过云盘、系统目录与开发依赖），可按需切换 `/Volumes/*` 外接卷宗或自定义目录。
+- **长期未用文件提醒（`mode 8`）**：按自定义天数与体积阈值提醒长期未打开文件，同时叠加 macOS Spotlight 与 Agent 内置工具打开痕迹保护，降低误删风险。
+- **完整多选与组合筛选**：支持批量复核、移入废纸篓（重复组内置至少留一份保护）、复制路径与访达多选定位；支持按「仅看已选 / 建议分级 / 文件类别 / 文件后缀」组合筛选。
+- **通用 Agent 反向深度判断（BYOK 自带模型）**：支持通过 `~/.agentsweep/handoff/latest-review.json` 调用你自己的 Codex / Claude / Gemini CLI、本机 Ollama、桌面 Agent 交接回传或自定义 CLI 对文件做深度删留判断，并与本地规则初筛明确区分。
+- **多维度对比**：完全重复、相似命名/版本号与改名同内容（`mode 7`）、ZIP/Office 文本摘要预览、相似图片与可选 FFmpeg 视频比对。参见[后续计划](docs/ROADMAP.md)与[接入与功能边界](docs/WORKSPACE.md)。
 
 ### 手动升级
 

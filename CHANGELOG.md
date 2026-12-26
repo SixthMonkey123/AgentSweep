@@ -1,3 +1,17 @@
+# [0.4.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.0) · Open-Source Local Edition
+
+First full local open-source release combining Storage monitoring, Task board, and Disk Management (without remote relay or cloud services).
+
+- Process cache detection across built-in Agents, workspace caches, and arbitrary folders (`mode 6`) with 3-tier guidance (**Safe / Caution / Keep**).
+- Default full-disk search (`~`) with smart exclusions, mounted-volume selector, and `mode 7` similar-name/version duplicate detection with ZIP/Office previews.
+- Stale unopened file alerts and `mode 8` scan protected by both macOS Spotlight metadata and built-in Agent tool-open trace checks.
+- Full multi-select parity (bulk review, Trash move keeping at least one copy per duplicate group, copy paths, Finder multi-reveal) and composable filters (selected / tier / category / extension).
+- Universal Agent reverse-call deep judgment (BYOK: Codex / Claude / Gemini CLI, local Ollama, desktop Agent handoff with auto-watch return, or custom CLI).
+- Surgical WorkBuddy/browser cache cleanup rules and 14 protected parent-folder/memory/database guardrails.
+- Scrubbed legacy bundle identifier to `org.agentsweep.legacy.AgentCacheAssistant`.
+
+首个完整单机开源正式版（汇总缓存监控、任务看板与磁盘管理全部本地能力）：过程缓存检测与三级删留建议、默认全盘搜索、长期未用提醒（含 Spotlight 与 Agent 工具打开痕迹保护）、完整多选与组合筛选、通用 Agent 反向深度判断（BYOK），以及 WorkBuddy/浏览器精准瘦身与 14 类核心目录防误删护栏。
+
 # 0.4.0-rc6 · local candidate
 
 - Mac 支持逐次授权 Codex CLI 直接查找和复核已验证的重复文件。两端增加副本大小排序、跨目录线索与建议格式检查。Windows 保留手动交接。
