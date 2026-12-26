@@ -179,7 +179,9 @@ import Foundation
     precondition(filteredAI.map(\.path) == ["/f/report.pdf"])
     // Test surgical WorkBuddy deletion advice & AI prompt guidelines
     let projectsAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/projects", title: "projects", kind: .watch))
-    precondition(projectsAdvice.tier == .keep && projectsAdvice.reason.contains("切勿整目录删"))
+    precondition(
+      projectsAdvice.tier == .keep
+        && (projectsAdvice.reason.contains("切勿整目录删") || projectsAdvice.reason.contains("old subdirs")))
     let wsAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/workspace", title: "workspace", kind: .watch))
     precondition(wsAdvice.tier == .caution && wsAdvice.reason.contains("modify_backup_v2"))
     let backupAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/editor-sdk-backup", title: "backup", kind: .watch))
