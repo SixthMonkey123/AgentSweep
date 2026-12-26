@@ -64,8 +64,12 @@ struct Prefs: Codable {
   var importedAssistant: Bool?
   var recentTrash = [String]()
   var total = 10, growth = 5, low = 50, interval = 10
+  var staleDays: Int?
+  var staleLimitGB: Int?
   var discovery = true
   var snooze = [String: Date]()
+  var effectiveStaleDays: Int { staleDays ?? 30 }
+  var effectiveStaleLimitGB: Int { staleLimitGB ?? 5 }
 }
 enum Kind { case watch, cache, logs, slides, snapshots }
 struct Root {
@@ -143,6 +147,9 @@ func candidates(_ a: Agent) -> [Root] {
     add(base + "/logs", L("运行日志", "Logs"), .logs)
     add(base + "/editor-sdk-backup", L("编辑器备份", "Editor backup"))
     add(base + "/knowledge-upload-tmp", L("上传暂存", "Pending uploads"))
+    add(base + "/workspace", L("过程工作区", "Workspace"))
+    add(base + "/projects", L("项目会话记录", "Projects"))
+    add(home + (a.id == workIDs[0] ? "/WorkBuddy" : "/WorkBuddy AI"), L("历史工作区目录", "WorkBuddy history"))
   case "com.openai.codex":
     names.append("Codex")
     add(home + "/.codex/cache", L("模型与工具缓存", "Model & tool cache"))

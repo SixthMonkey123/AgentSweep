@@ -513,11 +513,17 @@ fn should_skip_dir(path: &Path, root_path: &Path, is_home_root: bool, mode: u8) 
             if ALWAYS_SKIP_HOME.contains(&rel_str.as_ref()) {
                 return true;
             }
-            if mode != 6 && (rel_str == "Library" || (rel.components().count() == 1 && name.starts_with('.'))) {
+            if mode == 8 && rel_str == "Library/Application Support/com.apple.wallpaper" {
+                return true;
+            }
+            if mode != 6
+                && mode != 8
+                && (rel_str == "Library" || (rel.components().count() == 1 && name.starts_with('.')))
+            {
                 return true;
             }
         }
-        if mode != 6 {
+        if mode != 6 && mode != 8 {
             if name.starts_with(".venv")
                 || matches!(
                     name.as_str(),
@@ -536,6 +542,10 @@ fn should_skip_dir(path: &Path, root_path: &Path, is_home_root: bool, mode: u8) 
                         | ".agentsweep"
                 )
             {
+                return true;
+            }
+        } else if mode == 8 {
+            if name == "node_modules" || name.starts_with(".venv") || name == "venv" {
                 return true;
             }
         } else if name.starts_with(".venv") || name == "venv" {
@@ -1212,6 +1222,173 @@ pub(crate) fn inspect(args: &[String]) -> R<V> {
         "comparison": notes.join("；"),
     }))
 }
+// ---------------------------------------------------------------------------
+// 历史长期未打开大文件扫描（mode = 8）
+// ---------------------------------------------------------------------------
+
+fn classify_stale_file(path: &Path, age_days: u64) -> (&'static str, String, &'static str) {
+    let lower = path.to_string_lossy().to_lowercase();
+    let ext = path
+        .extension()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let is_safe_path = [
+        "/library/caches/",
+        "/.cache/",
+        "/tmp/",
+        "/.tmp/",
+        "/.npm/",
+        "/.bun/",
+        "/.gradle/",
+        "/update_download/",
+        "/sparkle/",
+        "/ddbuild/dl/",
+        "/ddbuild/~/",
+    ]
+    .iter()
+    .any(|pat| lower.contains(pat));
+    if is_safe_path
+        || matches!(
+            ext.as_str(),
+            "dmg" | "pkg" | "log" | "tmp" | "temp" | "bak" | "crdownload" | "part"
+        )
+    {
+        return (
+            "safe",
+            format!("已 {age_days} 天未打开 · 缓存/日志/安装包"),
+            "长期未使用的缓存、旧日志或安装包，移入废纸篓不影响正式文档与代码",
+        );
+    }
+    let is_caution_path = [
+        "/workbuddy/",
+        "/workbuddy ai/",
+        "/.workbuddy/",
+        "/.workbuddy-ai/",
+        "/.codex/",
+        "/.gemini/",
+        "/.dsh/",
+        "/doubao/",
+        "/larkshell/",
+        "/antigravity/",
+        "/ddbuild/",
+        "/downloads/",
+        "/.backup/",
+    ]
+    .iter()
+    .any(|pat| lower.contains(pat));
+    if is_caution_path
+        || matches!(
+            ext.as_str(),
+            "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "jsonl" | "mp4" | "mov" | "mkv"
+        )
+    {
+        return (
+            "caution",
+            format!("已 {age_days} 天未打开 · Agent过程/下载/压缩包"),
+            "长期未打开的 Agent 过程文件、下载包或大媒体，确认不再需要后可移入废纸篓",
+        );
+    }
+    (
+        "keep",
+        format!("已 {age_days} 天未打开 · 个人/项目文件"),
+        "长期未打开的个人文档、项目或游戏文件，删除前请先打开核对",
+    )
+}
+
+fn scan_stale_files(
+    roots: &[String],
+    query: &str,
+    min_age_days: u64,
+    min_size_mb: u64,
+) -> R<V> {
+    const MAX_VISITED: usize = 400_000;
+    let home_dir = home();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let age_days_req = if min_age_days == 0 { 30 } else { min_age_days };
+    let min_age_secs = age_days_req.saturating_mul(86_400);
+    let min_bytes = (if min_size_mb == 0 { 10 } else { min_size_mb }).saturating_mul(1_000_000);
+    let mut rows = Vec::new();
+    let mut seen = HashSet::new();
+    let mut skipped = 0usize;
+    let mut visited = 0usize;
+    let mut truncated = false;
+    'outer: for root in roots {
+        let root_path = Path::new(root);
+        if !root_path.is_absolute() || !root_path.is_dir() {
+            return Err("Invalid folder".into());
+        }
+        let is_home_root = root_path == home_dir
+            || fs::canonicalize(root_path).ok() == fs::canonicalize(&home_dir).ok();
+        let mut iter = WalkDir::new(root_path).follow_root_links(false).into_iter();
+        while let Some(next) = iter.next() {
+            visited += 1;
+            if visited >= MAX_VISITED {
+                truncated = true;
+                break 'outer;
+            }
+            let Ok(e) = next else {
+                skipped += 1;
+                continue;
+            };
+            let Ok(m) = e.metadata() else {
+                skipped += 1;
+                continue;
+            };
+            if !allowed(&m) {
+                if m.is_dir() {
+                    iter.skip_current_dir();
+                }
+                skipped += 1;
+                continue;
+            }
+            let path = e.path().to_path_buf();
+            if m.is_dir() {
+                if path != root_path && should_skip_dir(&path, root_path, is_home_root, 8) {
+                    iter.skip_current_dir();
+                }
+                continue;
+            }
+            if !m.is_file() || m.len() < min_bytes {
+                continue;
+            }
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|x| x.duration_since(UNIX_EPOCH).ok())
+                .map(|v| v.as_secs())
+                .unwrap_or(0);
+            let atime = m
+                .accessed()
+                .ok()
+                .and_then(|x| x.duration_since(UNIX_EPOCH).ok())
+                .map(|v| v.as_secs())
+                .unwrap_or(0);
+            let last_touch = mtime.max(atime);
+            if last_touch > 0 && now.saturating_sub(last_touch) >= min_age_secs {
+                if fuzzy(&path.to_string_lossy(), query) && seen.insert(path.clone()) {
+                    let age_days = now.saturating_sub(last_touch) / 86_400;
+                    let (tier, detail, advice) = classify_stale_file(&path, age_days);
+                    rows.push(Row {
+                        path,
+                        size: m.len(),
+                        group: 0,
+                        detail,
+                        tier: Some(tier.into()),
+                        advice: Some(advice.into()),
+                    });
+                }
+            }
+        }
+    }
+    rows.sort_by(|a, b| b.size.cmp(&a.size).then(a.path.cmp(&b.path)));
+    let total = rows.len();
+    rows.truncate(1000);
+    Ok(json!({"rows": rows, "total": total, "skipped": skipped, "truncated": truncated}))
+}
+
 pub(crate) fn scan(args: &[String]) -> R<V> {
     if args.len() < 7 {
         return Err("Select a folder".into());
@@ -1222,6 +1399,9 @@ pub(crate) fn scan(args: &[String]) -> R<V> {
     let until = args[5].parse::<u64>()?;
     if mode == 6 {
         return scan_process_caches(&args[6..], &query);
+    }
+    if mode == 8 {
+        return scan_stale_files(&args[6..], &query, since, until);
     }
     let video = if mode == 4 { Some(ffmpeg()?) } else { None };
     const MAX_FILES: usize = 250_000;
@@ -1663,6 +1843,48 @@ mod tests {
         assert!(comp.contains("only_v1.txt"));
         assert!(comp.contains("only_v2.txt"));
         assert_eq!(v["items"][0]["entry_count"].as_u64(), Some(2));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn stale_mode_classifies_unopened_files() {
+        let root = temp_dir("stale");
+        let old_dmg = root.join("old_installer.dmg");
+        let old_doc = root.join("archive_note.txt");
+        let fresh_dmg = root.join("fresh_installer.dmg");
+        let small_old = root.join("tiny_old.dmg");
+        fs::write(&old_dmg, vec![1u8; 1_100_000]).unwrap();
+        fs::write(&old_doc, vec![2u8; 1_100_000]).unwrap();
+        fs::write(&fresh_dmg, vec![3u8; 1_100_000]).unwrap();
+        fs::write(&small_old, vec![4u8; 1024]).unwrap();
+        for p in [&old_dmg, &old_doc, &small_old] {
+            let status = Command::new("touch")
+                .args(["-t", "202501010000"])
+                .arg(p)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        let args = vec![
+            "core".into(),
+            "scan".into(),
+            "8".into(),
+            "".into(),
+            "30".into(),
+            "1".into(),
+            root.to_string_lossy().to_string(),
+        ];
+        let v = scan(&args).unwrap();
+        let rows = v["rows"].as_array().unwrap();
+        let find = |suffix: &str| {
+            rows.iter()
+                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+        };
+        assert_eq!(find("old_installer.dmg").unwrap()["tier"].as_str(), Some("safe"));
+        assert_eq!(find("archive_note.txt").unwrap()["tier"].as_str(), Some("keep"));
+        assert!(find("fresh_installer.dmg").is_none());
+        assert!(find("tiny_old.dmg").is_none());
+        assert_eq!(v["truncated"].as_bool(), Some(false));
         let _ = fs::remove_dir_all(root);
     }
 }

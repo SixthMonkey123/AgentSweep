@@ -27,12 +27,12 @@ struct FilesView: View {
   @State private var search: CopyReview.Search?
 
   var modeOrder: [Int] {
-    var base = [0, 1, 7, 2, 3, 4, 6]
+    var base = [0, 1, 7, 2, 3, 4, 6, 8]
     if w.since > 0 { base.append(5) }
     return base
   }
   var visibleRows: [ResultFile] {
-    if w.mode == 6 {
+    if w.mode == 6 || w.mode == 8 {
       guard w.cacheTierFilter != "all" else { return w.rows }
       return w.rows.filter { ($0.tier ?? "keep") == w.cacheTierFilter }
     }
@@ -61,11 +61,11 @@ struct FilesView: View {
     chinese
       ? [
         0: "名称路径", 1: "完全重复", 7: "相似重复", 2: "相似图片",
-        3: "文档版本", 4: "相似视频", 6: "过程缓存", 5: "同期文件",
+        3: "文档版本", 4: "相似视频", 6: "过程缓存", 8: "长期未用", 5: "同期文件",
       ]
       : [
         0: "Path", 1: "Exact", 7: "Similar", 2: "Images",
-        3: "Documents", 4: "Videos", 6: "Process Cache", 5: "By time",
+        3: "Documents", 4: "Videos", 6: "Process Cache", 8: "Stale", 5: "By time",
       ]
   }
   var tip: String {
@@ -97,20 +97,27 @@ struct FilesView: View {
       return L(
         "扫描工作目录中的过程缓存目录（.build / target / node_modules/.cache / __pycache__ / tmp / scratch / browser_sandbox 等）及临时日志文件，按体积降序排列。",
         "Finds build/agent process cache directories and loose temp/log files, sorted largest first.")
+    case 8:
+      return L(
+        "按最后访问/修改时间查找长期未打开的大文件（自动标记缓存/安装包/Agent过程文件与个人文件），按体积降序排列。",
+        "Finds large files untouched for the chosen period, sorted largest first with safe/caution/keep guidance.")
     default:
       return L("按本轮起止时间匹配，可能包含其他任务的文件。", "Matches by time only. Other tasks may be included.")
     }
   }
   var canReviewGroup: Bool { w.mode == 1 || w.mode == 7 || w.mode == 3 }
 
-  func trashProcessItem(_ row: ResultFile) {
+  func trashItem(_ row: ResultFile) {
     let p = row.path
     guard safePath(p) else {
       w.info = L("路径无效或为符号链接，已跳过。", "Invalid path or symlink. Skipped.")
       return
     }
+    let promptTitle = w.mode == 8
+      ? L("将此长期未用文件移入废纸篓？", "Move this stale file to Trash?")
+      : L("将此过程缓存移入废纸篓？", "Move this process cache to Trash?")
     let choice = ask(
-      L("将此过程缓存移入废纸篓？", "Move this process cache to Trash?"),
+      promptTitle,
       "\(p)\n\(bytes(row.size)) · \(row.detail)\n"
         + L("移入废纸篓后可随时放回，清空废纸篓才会释放空间。", "Recoverable from Trash until emptied."),
       [L("移入废纸篓", "Move to Trash"), L("取消", "Cancel")])
@@ -205,7 +212,9 @@ struct FilesView: View {
         TextField(
           w.mode == 6
             ? L("可选过滤词（如 build / target / tmp），留空扫描全部过程缓存", "Optional filter, empty for all caches")
-            : L("文件名或路径，留空查全部", "Name or path, empty for all"),
+            : w.mode == 8
+              ? L("可选过滤词（如 WorkBuddy / dmg / pptx），留空扫描全部长期未用文件", "Optional filter, empty for all stale files")
+              : L("文件名或路径，留空查全部", "Name or path, empty for all"),
           text: $w.query
         ).textFieldStyle(.roundedBorder).onSubmit { w.search() }.disabled(w.scanning)
         if w.scanning {
@@ -214,7 +223,40 @@ struct FilesView: View {
           Button(L("开始查找", "Search")) { w.search() }.buttonStyle(.borderedProminent)
         }
       }.controlSize(.large)
-      if w.mode == 1 || w.mode == 7 {
+      if w.mode == 8 {
+        HStack(spacing: 10) {
+          Text(tip).foregroundStyle(.secondary).lineLimit(2)
+          Spacer()
+          Menu(L("未打开：≥ \(w.staleDays) 天", "Untouched: \(w.staleDays)+ days")) {
+            ForEach([7, 14, 30, 60, 90], id: \.self) { d in
+              Button {
+                w.staleDays = d
+                if !w.rows.isEmpty { w.search() }
+              } label: {
+                if w.staleDays == d {
+                  Label(L("≥ \(d) 天", "\(d)+ days"), systemImage: "checkmark")
+                } else {
+                  Text(L("≥ \(d) 天", "\(d)+ days"))
+                }
+              }
+            }
+          }.fixedSize().disabled(w.scanning)
+          Menu(L("最小体积：≥ \(w.staleMinMB) MB", "Min size: \(w.staleMinMB)+ MB")) {
+            ForEach([10, 50, 100, 500], id: \.self) { mb in
+              Button {
+                w.staleMinMB = mb
+                if !w.rows.isEmpty { w.search() }
+              } label: {
+                if w.staleMinMB == mb {
+                  Label(L("≥ \(mb) MB", "\(mb)+ MB"), systemImage: "checkmark")
+                } else {
+                  Text(L("≥ \(mb) MB", "\(mb)+ MB"))
+                }
+              }
+            }
+          }.fixedSize().disabled(w.scanning)
+        }
+      } else if w.mode == 1 || w.mode == 7 {
         HStack {
           Text(tip).foregroundStyle(.secondary).lineLimit(2)
           Spacer()
@@ -237,7 +279,7 @@ struct FilesView: View {
           w.info.isEmpty
             ? L("默认全盘搜索，点击「开始查找」即可扫描", "Full-disk search ready — click Search to scan")
             : w.info,
-          systemImage: w.mode == 6 ? "shippingbox" : "doc.text.magnifyingglass",
+          systemImage: (w.mode == 6 || w.mode == 8) ? "shippingbox" : "doc.text.magnifyingglass",
           description: Text(
             L(
               "默认扫描当前用户目录（已自动跳过系统与云盘目录）；如需指定外接盘或特定文件夹，可点右上角「范围」。扫描仅在本机进行，不会自动删改文件。",
@@ -246,7 +288,7 @@ struct FilesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         Text(w.info).font(.callout).foregroundStyle(.secondary)
-        if w.mode == 6 {
+        if w.mode == 6 || w.mode == 8 {
           let safeRows = w.rows.filter { ($0.tier ?? "keep") == "safe" }
           let cautionRows = w.rows.filter { ($0.tier ?? "keep") == "caution" }
           let keepRows = w.rows.filter { ($0.tier ?? "keep") == "keep" }
@@ -287,12 +329,14 @@ struct FilesView: View {
           Text(
             w.mode == 6
               ? L("当前分级下暂无过程缓存。", "No caches in this tier.")
-              : L("没有匹配此 Agent 写入记录的重复组。", "No matching recorded writes for this agent."))
+              : w.mode == 8
+                ? L("当前分级下暂无长期未用文件。", "No stale files in this tier.")
+                : L("没有匹配此 Agent 写入记录的重复组。", "No matching recorded writes for this agent."))
         }
         ScrollView {
           LazyVStack(spacing: 8) {
             ForEach(results) { r in
-              let cacheGuide = w.mode == 6 ? DeletionAdvice.forResultFile(r) : nil
+              let cacheGuide = (w.mode == 6 || w.mode == 8) ? DeletionAdvice.forResultFile(r) : nil
               let dupGuide = canReviewGroup && r.group > 0 ? dupGuides[r.path] : nil
               HStack(spacing: 12) {
                 if r.group > 0 { Badge(text: "#\(r.group)", color: sea) }
@@ -335,8 +379,8 @@ struct FilesView: View {
                     }
                   }
                 }
-                if w.mode == 6 {
-                  Button(L("移入废纸篓…", "Trash…")) { trashProcessItem(r) }
+                if w.mode == 6 || w.mode == 8 {
+                  Button(L("移入废纸篓…", "Trash…")) { trashItem(r) }
                 }
                 Button {
                   FinderActions.copy(r.path)

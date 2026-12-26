@@ -147,6 +147,22 @@ struct PreferencesView: View {
           Stepper(
             L("可用空间低于 \(m.prefs.low) GB", "Free space below \(m.prefs.low) GB"),
             value: $m.prefs.low, in: 1...500)
+          Picker(
+            L("长期未打开判定天数", "Unopened file threshold"),
+            selection: Binding(
+              get: { m.prefs.effectiveStaleDays },
+              set: { m.prefs.staleDays = $0 })
+          ) {
+            ForEach([7, 14, 30, 60, 90], id: \.self) { Text(L("\($0) 天", "\($0) days")).tag($0) }
+          }
+          Stepper(
+            L(
+              "长期未打开文件超过 \(m.prefs.effectiveStaleLimitGB) GB 时提醒",
+              "Alert when unopened files exceed \(m.prefs.effectiveStaleLimitGB) GB"),
+            value: Binding(
+              get: { m.prefs.effectiveStaleLimitGB },
+              set: { m.prefs.staleLimitGB = $0 }),
+            in: 1...200)
         }
         Section(L("恢复文件", "Recovery")) {
           Button(L("在废纸篓中查看最近移入的项目", "Show recent items in Trash")) {

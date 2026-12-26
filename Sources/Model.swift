@@ -46,6 +46,7 @@ final class Model: ObservableObject {
   var present: (() -> Void)?
   var status: ((String) -> Void)?
   var total: Int64 { data.values.reduce(0) { $0 + $1.size } }
+  var totalStale: Int64 { data.values.reduce(0) { $0 + $1.staleSize } }
   var active: Agent { prefs.agents.first { $0.id == selection } ?? defaults[0] }
   var current: Report { data[selection] ?? Report() }
   init() {
@@ -163,8 +164,9 @@ final class Model: ObservableObject {
     let agents = prefs.agents
     let blocked = Set(agents.map(\.id) + prefs.ignored)
     let discovery = prefs.discovery
+    let staleDays = prefs.effectiveStaleDays
     DispatchQueue.global(qos: .utility).async {
-      let result = scan(agents)
+      let result = scan(agents, staleDays: staleDays)
       let free = freeSpace()
       let found = discovery ? discover(blocked) : []
       DispatchQueue.main.async {
@@ -290,6 +292,17 @@ final class Model: ObservableObject {
         L(
           "监控目录共占用 \(bytes(total))，已超过总量提醒值。",
           "Monitored folders use \(bytes(total)), above the configured alert."), largest)
+    }
+    if totalStale >= Int64(prefs.effectiveStaleLimitGB) * GB {
+      let topStale = data.max { $0.value.staleSize < $1.value.staleSize }
+      let topName =
+        prefs.agents.first { $0.id == topStale?.key }?.name ?? L("监控目录", "Monitored folders")
+      notice(
+        "stale",
+        L(
+          "发现 \(bytes(totalStale)) 超过 \(prefs.effectiveStaleDays) 天未打开的历史文件（主要来自 \(topName)），建议前往「磁盘管理 → 长期未用」查看清理。",
+          "Found \(bytes(totalStale)) untouched for \(prefs.effectiveStaleDays)+ days (largest: \(topName)). Review under Disk Management → Stale."
+        ), topStale?.key, hours: 24)
     }
     if let a = newApps.first(where: { !appNotice.contains($0.id) }) {
       notice(

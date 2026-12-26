@@ -89,6 +89,8 @@ final class Workspace: ObservableObject {
   @Published var scanning = false
   @Published var writer = ""
   @Published var cacheTierFilter = "all"
+  @Published var staleDays = 30
+  @Published var staleMinMB = 10
   var scanRoots: [String] { folders.isEmpty ? [home] : folders }
   var scopeLabel: String {
     if folders.isEmpty { return L("默认全盘", "Full disk") }
@@ -238,12 +240,23 @@ final class Workspace: ObservableObject {
       info = ""
     }
   }
+  func openStaleSearch(days: Int) {
+    staleDays = days
+    folders = []
+    query = ""
+    cacheTierFilter = "all"
+    mode = 8
+    page = 2
+    search()
+  }
   func search() {
     guard !scanning else { return }
     let activeMode = mode
     let activeFolders = folders
     let rootsToScan = scanRoots
     let activeQuery = query
+    let arg4 = activeMode == 8 ? String(staleDays) : String(since)
+    let arg5 = activeMode == 8 ? String(staleMinMB) : String(until)
     let scopeDesc = activeFolders.isEmpty
       ? L("默认全盘（用户目录）", "Full disk (Home)")
       : (activeFolders.count == 1
@@ -252,7 +265,7 @@ final class Workspace: ObservableObject {
     scanning = true
     rows = []
     info = L("正在扫描 \(scopeDesc)…", "Scanning \(scopeDesc)…")
-    job = call(["scan", String(activeMode), activeQuery, String(since), String(until)] + rootsToScan) { r in
+    job = call(["scan", String(activeMode), activeQuery, arg4, arg5] + rootsToScan) { r in
       self.job = nil
       self.scanning = false
       self.rows = r.rows ?? []
@@ -327,7 +340,7 @@ struct WorkspaceView: View {
   // 保持三个页面常驻挂载，避免切回「磁盘管理」时视图重建或 ScrollView 塌陷空白。
   private var pageContent: some View {
     ZStack(alignment: .topLeading) {
-      Dashboard(m: m)
+      Dashboard(m: m, onOpenStale: { days in w.openStaleSearch(days: days) })
         .frame(
           minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
           alignment: .topLeading

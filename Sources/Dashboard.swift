@@ -120,6 +120,7 @@ struct Metric: View {
 }
 struct Dashboard: View {
   @ObservedObject var m: Model
+  var onOpenStale: ((Int) -> Void)? = nil
   var body: some View {
     HStack(spacing: 0) {
       Sidebar(model: m)
@@ -138,6 +139,28 @@ struct Dashboard: View {
           }.padding(10).background(sea.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
         }
         summary
+        if m.totalStale >= 500_000_000 || m.current.staleSize >= 100_000_000 {
+          HStack(spacing: 8) {
+            Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange)
+            Text(
+              L("历史长期未打开文件提醒：", "Long-unopened files: ")
+                + L(
+                  "监控目录共 \(bytes(m.totalStale)) 超过 \(m.prefs.effectiveStaleDays) 天未打开",
+                  "\(bytes(m.totalStale)) untouched for \(m.prefs.effectiveStaleDays)+ days")
+                + (m.current.staleSize > 0
+                  ? L("（当前应用 \(bytes(m.current.staleSize))）", " (\(bytes(m.current.staleSize)) in this app)")
+                  : "")
+            ).font(.callout).lineLimit(2)
+            Spacer()
+            if let onOpenStale {
+              Button(L("全盘查看长期未用 →", "Inspect stale files →")) {
+                onOpenStale(m.prefs.effectiveStaleDays)
+              }.buttonStyle(.borderless).foregroundStyle(.orange).fixedSize()
+            }
+          }
+          .padding(.horizontal, 12).padding(.vertical, 9)
+          .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        }
         controls
         rows
         bottom
@@ -255,7 +278,7 @@ struct Dashboard: View {
       ScrollView {
         LazyVStack(spacing: 0) {
           ForEach(m.current.rows) { row in
-            FolderRow(row: row)
+            FolderRow(row: row, staleDays: m.prefs.effectiveStaleDays)
             Divider()
           }
           if m.current.rows.isEmpty {

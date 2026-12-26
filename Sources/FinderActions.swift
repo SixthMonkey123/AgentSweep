@@ -74,6 +74,13 @@ struct DeletionAdvice {
           "运行/编译缓存或旧日志，删除后自动重建，不影响源码与正式文件",
           "Regenerated automatically; safe to clean without affecting documents."))
     }
+    if ["WorkBuddy", "WorkBuddy AI", "workspace", "projects"].contains(last) {
+      return DeletionAdvice(
+        tier: .caution,
+        reason: L(
+          "历史工作区或过程目录，确认旧任务已完成且重要成果已导出后再清理",
+          "Historical workspace or project artifacts; clean after confirming work is saved."))
+    }
     let cautionNames: Set<String> = [
       ".build", "target", "tmp", ".tmp", "scratch", "worktrees",
       "editor-sdk-backup", "knowledge-upload-tmp", "update_download",
@@ -100,6 +107,7 @@ struct DeletionAdvice {
 
 struct FolderRow: View {
   let row: Row
+  var staleDays: Int = 30
   @State private var hover = false
   var body: some View {
     let guide = DeletionAdvice.forRoot(row.root)
@@ -115,6 +123,12 @@ struct FolderRow: View {
           }
           Text(guide.reason).font(.caption).foregroundStyle(.secondary)
             .lineLimit(1).truncationMode(.tail).help(guide.reason)
+          if row.staleSize >= 100_000_000 {
+            Text(
+              L("长期未用 ", "Untouched ") + bytes(row.staleSize)
+                + L(" · 超过 \(staleDays) 天未打开", " · \(staleDays)+ days")
+            ).font(.caption).foregroundStyle(.orange)
+          }
           if row.repeatBytes > 0 {
             Text(
               L("疑似重复素材 ", "Possible duplicates ") + bytes(row.repeatBytes)
