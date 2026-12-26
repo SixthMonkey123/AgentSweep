@@ -9,30 +9,76 @@ struct CopyReviewView: View {
   @State private var busy = false
   @State private var advice: CopyReview.Advice?
   @State var reviewer = ""
+  @State private var inspection: PackageInspection?
+  @State private var inspecting = false
+  @State private var includeContent: Bool
+
+  init(
+    group: CopyReview,
+    finish: @escaping (Set<String>, Int) -> Void,
+    reviewer: String = ""
+  ) {
+    self.group = group
+    self.finish = finish
+    self._reviewer = State(initialValue: reviewer)
+    self._includeContent = State(initialValue: !group.exactBytes)
+  }
+
+  var activePrompt: String {
+    includeContent ? group.detailedPrompt(inspection: inspection) : group.prompt
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
       HStack {
-        Text(checking ? L("确认移入废纸篓", "Confirm move to Trash") : L("复核重复文件", "Review duplicates"))
-          .font(.title2.bold())
+        Text(
+          checking
+            ? L("确认移入废纸篓", "Confirm move to Trash")
+            : (group.exactBytes
+              ? L("复核重复文件", "Review duplicates")
+              : L("复核相似/多版本文件", "Review similar files"))
+        ).font(.title2.bold())
         Spacer()
         Text(
-          "#\(group.entries[0].file.group)  ·  \(checking ? selection.count : group.entries.count) × \(bytes(group.entries[0].file.size))"
+          group.exactBytes
+            ? "#\(group.entries[0].file.group)  ·  \(checking ? selection.count : group.entries.count) × \(bytes(group.entries[0].file.size))"
+            : "#\(group.entries[0].file.group)  ·  \(checking ? selection.count : group.entries.count) 项"
         )
         .foregroundStyle(.secondary)
       }
       Text(
         checking
           ? L(
-            "仅移动下方列出的文件。将再次核对内容，有变化就跳过。可从废纸篓恢复。",
+            "仅移动下方列出的文件。将再次核对状态，有变化就跳过。可从废纸篓恢复。",
             "Only the files below will move. Changed files are skipped. Restore from Trash.")
-          : L(
-            "SHA-256 和逐字节比对一致。勾选要移入废纸篓的副本，至少留一份。",
-            "SHA-256 and bytes match. Check copies to move to Trash. Keep at least one."))
+          : (group.exactBytes
+            ? L(
+              "SHA-256 和逐字节比对一致。勾选要移入废纸篓的副本，至少留一份。",
+              "SHA-256 and bytes match. Check copies to move to Trash. Keep at least one.")
+            : L(
+              "已提取本地文件包条目与内容摘要供对比，确认差异后勾选要移入废纸篓的旧版本，至少留一份。",
+              "Local package entries and text snippets loaded below. Keep at least one copy."))
+      ).font(.callout)
+      if !checking && (inspecting || !(inspection?.comparison ?? "").isEmpty) {
+        HStack(spacing: 6) {
+          if inspecting { ProgressView().controlSize(.mini) }
+          Text(
+            inspecting
+              ? L("正在读取本地文件包与内容摘要…", "Inspecting local package contents…")
+              : L("本地查包：", "Local inspect: ") + (inspection?.comparison ?? "")
+          )
+          .font(.caption).foregroundStyle(sea).lineLimit(2)
+          .help(inspection?.comparison ?? "")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(sea.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+      }
       ScrollView {
         LazyVStack(spacing: 7) {
           ForEach(group.entries.filter { !checking || selection.contains($0.id) }) { e in
-            HStack {
+            let item = inspection?.items.first(where: { $0.path == e.path })
+            HStack(alignment: .top) {
               if !checking {
                 Toggle(
                   "",
@@ -50,19 +96,29 @@ struct CopyReviewView: View {
               VStack(alignment: .leading, spacing: 3) {
                 HStack {
                   Text("#\(e.id)").bold()
+                  Text(bytes(e.file.size)).monospacedDigit()
                   if let s = e.stamp {
                     Text(dateLabel(Date(timeIntervalSince1970: Double(s.modified))))
                   } else {
                     Text(L("文件受保护或已变化", "Protected or changed")).foregroundStyle(.orange)
                   }
                   if e.copyName { Text(L("疑似副本名", "Copy-like name")) }
-                  Text(e.writers.joined(separator: ", "))
+                  if !e.writers.isEmpty { Text(e.writers.joined(separator: ", ")) }
                   if !checking && advice?.keep == e.id {
                     Badge(text: L("建议保留", "Suggested keeper"), color: sea)
                   }
                 }.font(.caption)
                 Text(verbatim: e.path).textSelection(.enabled).fixedSize(
                   horizontal: false, vertical: true)
+                if !checking, let item, (!item.entries.isEmpty || !item.text_preview.isEmpty) {
+                  let info =
+                    !item.entries.isEmpty
+                    ? L("包内 \(item.entry_count ?? item.entries.count) 项：", "Entries (\(item.entry_count ?? item.entries.count)): ")
+                      + item.entries.prefix(6).joined(separator: ", ")
+                    : L("摘要：", "Preview: ")
+                      + String(item.text_preview.replacingOccurrences(of: "\n", with: " ").prefix(120))
+                  Text(verbatim: info).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                }
               }.frame(maxWidth: .infinity, alignment: .leading)
               Button {
                 FinderActions.open(e.path, fileAllowed: true)
@@ -76,8 +132,13 @@ struct CopyReviewView: View {
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
       if !checking {
+        Toggle(
+          L("向所选 Agent 附带文件名、包内条目与内容摘要（推荐用于相似文件判断）", "Include filenames, package entries and content snippets"),
+          isOn: $includeContent
+        ).font(.caption)
         ReviewAssistant(
-          agents: group.agents, prompt: group.prompt, recommendation: L("建议保留", "Keep"),
+          agents: group.agents, prompt: activePrompt, recommendation: L("建议保留", "Keep"),
+          includesContent: includeContent,
           parse: group.parse, busy: $busy, advice: $advice, reviewer: $reviewer)
       }
       Divider()
@@ -102,7 +163,14 @@ struct CopyReviewView: View {
           }
         }.disabled(selection.isEmpty || selection.count >= group.entries.count)
       }
-    }.disabled(busy).interactiveDismissDisabled(busy).padding(20).frame(width: 780, height: 568)
+    }
+    .disabled(busy).interactiveDismissDisabled(busy)
+    .padding(20).frame(width: 780, height: 568)
+    .task {
+      inspecting = true
+      inspection = await runPackageInspect(paths: group.entries.map(\.path))
+      inspecting = false
+    }
   }
 
   func move() {
@@ -125,6 +193,7 @@ struct ReviewAssistant: View {
   let agents: [String]
   let prompt: String
   let recommendation: String
+  var includesContent: Bool = false
   let parse: (String) -> CopyReview.Advice?
   @Binding var busy: Bool
   @Binding var advice: CopyReview.Advice?
@@ -133,16 +202,31 @@ struct ReviewAssistant: View {
   @State private var message = ""
   @State private var pasted = ""
   @State private var handoff = false
+
   private let codex = CodexReviewer.installed
-  var direct: Bool { reviewer == "@codex" }
-  var local: Bool { !direct && models.contains(reviewer) }
+  private let claude = ClaudeReviewer.installed
+  private let gemini = GeminiReviewer.installed
+  var manualOptions: [String] { manualAgentOptions(enabled: agents) }
+
+  var isCodex: Bool { reviewer == "@codex" }
+  var isClaude: Bool { reviewer == "@claude" }
+  var isGemini: Bool { reviewer == "@gemini" }
+  var isDirect: Bool { isCodex || isClaude || isGemini }
+  var local: Bool { !isDirect && models.contains(reviewer) }
+
   var body: some View {
     HStack {
       Picker(L("辅助判断", "Assistant"), selection: $reviewer) {
         Text(L("仅本地比对", "No model")).tag("")
         Text(L("Codex · 直接调用", "Codex · direct")).tag("@codex")
+        if claude != nil {
+          Text(L("Claude Code · 直接调用", "Claude Code · direct")).tag("@claude")
+        }
+        if gemini != nil {
+          Text(L("Gemini CLI · 直接调用", "Gemini CLI · direct")).tag("@gemini")
+        }
         ForEach(models, id: \.self) { model in Text("Ollama · " + model).tag(model) }
-        ForEach(agents, id: \.self) { a in
+        ForEach(manualOptions, id: \.self) { a in
           Text(a + L(" · 手动交接", " · manual")).tag("agent:" + a)
         }
       }.frame(maxWidth: 380).onChange(of: reviewer) { _, _ in
@@ -166,45 +250,45 @@ struct ReviewAssistant: View {
     }
     if !reviewer.isEmpty {
       let recipient =
-        direct
+        isCodex
         ? "OpenAI · Codex CLI"
-        : local
-          ? "Ollama · \(reviewer) · \(LocalReviewer.endpoint)generate"
-          : String(reviewer.dropFirst(6))
+        : isClaude
+          ? "Anthropic · Claude Code CLI"
+          : isGemini
+            ? "Google · Gemini CLI"
+            : local
+              ? "Ollama · \(reviewer) · \(LocalReviewer.endpoint)generate"
+              : String(reviewer.dropFirst(6))
       Text(L("接收方  ", "Recipient  ") + recipient).font(.callout.bold()).lineLimit(2)
-      if direct {
-        Text(
-          L(
-            "仅提交下方编号和特征，不附带文件名、路径或正文。CLI 会发送账号与运行环境信息，可能消耗额度。",
-            "Only the prompt below, without file paths, names or contents. CLI adds account and runtime data. Usage may be billed."
-          )
-        ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-      } else {
-        Text(
-          local
+      Text(
+        isDirect
+          ? (includesContent
             ? L(
-              "下方是完整提示，不含路径、文件名或正文。仅在信任本机服务时运行。",
-              "Full prompt below, without paths, names or content. Only use a trusted local service."
-            )
+              "将发送下方提示（含文件名、包内条目与内容摘要），CLI 可能附带账号与运行环境信息并消耗额度。",
+              "Sends prompt below including filenames, entries and snippets. CLI usage may be billed.")
             : L(
-              "仅复制下方提示，剪贴板可能同步。自行粘贴到所选 Agent 后可能由云端处理，请粘回 JSON。",
-              "Clipboard sync may apply. Paste into the chosen agent, which may use cloud services. Paste its JSON reply below."
-            )
-        )
-        .font(.caption).foregroundStyle(.secondary)
-      }
+              "仅提交下方编号和特征，不附带文件名、路径或正文。CLI 可能消耗额度。",
+              "Only the prompt below, without names, paths or contents."))
+          : (local
+            ? L(
+              "下方是完整提示，仅发送到本机 Ollama 服务（127.0.0.1:11434），不离开电脑。",
+              "Sent strictly to local Ollama (127.0.0.1:11434).")
+            : L(
+              "复制下方完整提示，自行粘贴到所选 Agent（如 WorkBuddy / Antigravity / DeepSeek Harness / 豆包）后再粘回 JSON 建议。",
+              "Copy prompt to your chosen agent and paste its JSON reply below."))
+      ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       ScrollView {
         Text(verbatim: prompt).font(.caption.monospaced()).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
-      }.frame(height: 78).padding(6).background(
+      }.frame(height: 68).padding(6).background(
         .secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
       HStack {
-        if direct {
+        if isCodex {
           if let codex {
             if prompt.utf8.count > CodexReviewer.limit {
-              Text(L("候选过多，请缩小目录范围。", "Too many candidates. Narrow the scan."))
+              Text(L("候选内容过长，请关闭摘要或缩小范围。", "Prompt too large. Narrow scope."))
             } else {
-              Button(L("同意本次发送给 OpenAI 并分析", "Send once to OpenAI for analysis")) {
+              Button(L("同意本次发送给 Codex 并分析", "Send once to Codex")) {
                 runCodex(codex)
               }
               Text(busy ? L("分析中，最长 90 秒", "Analyzing, up to 90s") : codex.executable.path)
@@ -212,11 +296,20 @@ struct ReviewAssistant: View {
                 .help(codex.executable.path)
             }
           } else {
-            Text(
-              L(
-                "未检测到原生 Codex CLI，可改选本机模型或手动交接。",
-                "Native Codex CLI missing. Choose local or manual review."))
+            Text(L("未检测到原生 Codex CLI，可改选本机模型或手动交接。", "Native Codex CLI missing."))
           }
+        } else if isClaude, let claude {
+          Button(L("同意本次发送给 Claude Code 并分析", "Send once to Claude Code")) {
+            runClaude(claude)
+          }
+          Text(busy ? L("分析中，最长 90 秒", "Analyzing, up to 90s") : claude.executable.path)
+            .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        } else if isGemini, let gemini {
+          Button(L("同意本次发送给 Gemini CLI 并分析", "Send once to Gemini CLI")) {
+            runGemini(gemini)
+          }
+          Text(busy ? L("分析中，最长 90 秒", "Analyzing, up to 90s") : gemini.executable.path)
+            .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         } else if local {
           Button(L("同意并调用本机模型", "Allow and run locally")) {
             busy = true
@@ -248,8 +341,9 @@ struct ReviewAssistant: View {
     }
     if !message.isEmpty { Text(message).foregroundStyle(.orange) }
   }
+
   func runCodex(_ client: CodexReviewer) {
-    guard !busy && direct else { return }
+    guard !busy && isCodex else { return }
     busy = true
     message = ""
     advice = nil
@@ -258,19 +352,43 @@ struct ReviewAssistant: View {
       do {
         receive(try await client.ask(prompt))
       } catch CodexReviewer.Failure.unavailable {
-        message = L("请检查 Codex CLI 登录状态，或改用手动交接。", "Check Codex CLI sign-in or use manual review.")
+        message = L("请检查 Codex CLI 登录状态，或改用手动交接。", "Check Codex CLI sign-in.")
       } catch CodexReviewer.Failure.timeout {
-        message = L("请求超时，已停止等待，未自动重试。", "Request timed out. No automatic retry.")
+        message = L("请求超时，已停止等待，未自动重试。", "Request timed out.")
       } catch {
-        message = L(
-          "调用失败，请检查 CLI 版本、登录或网络。可继续人工复核。",
-          "Check CLI version, login or network. Manual review remains available.")
+        message = L("调用失败，请检查 CLI 版本、登录或网络。", "CLI request failed.")
+      }
+    }
+  }
+
+  func runClaude(_ client: ClaudeReviewer) {
+    guard !busy && isClaude else { return }
+    busy = true
+    message = ""
+    advice = nil
+    Task {
+      defer { busy = false }
+      do { receive(try await client.ask(prompt)) } catch {
+        message = L("Claude Code 调用失败，可改用本机 Ollama 或手动交接。", "Claude Code failed.")
+      }
+    }
+  }
+
+  func runGemini(_ client: GeminiReviewer) {
+    guard !busy && isGemini else { return }
+    busy = true
+    message = ""
+    advice = nil
+    Task {
+      defer { busy = false }
+      do { receive(try await client.ask(prompt)) } catch {
+        message = L("Gemini CLI 调用失败，可改用本机 Ollama 或手动交接。", "Gemini CLI failed.")
       }
     }
   }
 
   func receive(_ text: String) {
-    advice = parse(text)
+    advice = parse(extractJSONObject(text))
     message = advice == nil ? L("建议格式或编号无效，请人工复核。", "Invalid response or ID. Review manually.") : ""
   }
 }
@@ -290,11 +408,11 @@ struct CopySearchView: View {
       ).font(.title2.bold())
       Text(
         L(
-          "从已验证的重复组里找出优先复核的一组。模型无法选择或移动文件。",
-          "Prioritize one verified group. The model cannot select or move files."))
+          "从已归组的重复/相似文件里找出优先复核的一组。模型无法选择或移动文件。",
+          "Prioritize one group. The model cannot select or move files."))
       Text(
         L(
-          "本地排序 · 按副本总大小列出前三组，跨目录时请核对用途。",
+          "本地排序 · 按冗余大小列出前三组，跨目录时请核对用途。",
           "Local ranking · Top three by extra bytes. Check references across folders.")
       )
       .font(.caption).foregroundStyle(.secondary)

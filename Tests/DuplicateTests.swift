@@ -90,5 +90,33 @@ import Foundation
     try fm.linkItem(at: copy, to: original)
     reject(group())
     print("PASS edited, same-size unequal, missing keeper, symbolic link and hard link")
+
+    // Test similar / non-exact-size duplicate review with package content inspection
+    let v1 = base.appendingPathComponent("proposal_v1.txt")
+    let v2 = base.appendingPathComponent("proposal_final.txt")
+    try Data("first draft content".utf8).write(to: v1)
+    try Data("final revised draft content longer".utf8).write(to: v2)
+    let simRows = [
+      ResultFile(path: v1.path, detail: "相似命名 80%", size: 19, group: 3),
+      ResultFile(path: v2.path, detail: "基准", size: 34, group: 3),
+    ]
+    let simReview = CopyReview(rows: simRows, enabled: ["Codex"], tasks: [], exactBytes: false)!
+    let insp = PackageInspection(
+      items: [
+        InspectedItem(
+          path: v1.path, name: "proposal_v1.txt", size: 19, modified: 1, kind: "text",
+          sha256: "aaa111222333", entry_count: nil, entries: [], text_preview: "first draft content"),
+        InspectedItem(
+          path: v2.path, name: "proposal_final.txt", size: 34, modified: 2, kind: "text",
+          sha256: "bbb444555666", entry_count: nil, entries: [], text_preview: "final revised draft content longer"),
+      ],
+      comparison: "文本重合度约 68%"
+    )
+    let detailed = simReview.detailedPrompt(inspection: insp)
+    precondition(detailed.contains("proposal_v1.txt") && detailed.contains("first draft content"))
+    precondition(detailed.contains("文本重合度约 68%"))
+    precondition(simReview.move([1, 2]) { _ in fatalError("must keep one") }.isEmpty)
+    precondition(simReview.move([1]) { precondition($0.path == v1.path) } == [1])
+    print("PASS similar-duplicate review, package-content prompt, and non-exact move retaining one")
   }
 }

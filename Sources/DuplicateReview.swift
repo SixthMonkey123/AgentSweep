@@ -38,11 +38,13 @@ struct CopyReview: Identifiable {
   let id = UUID()
   let entries: [Entry]
   let agents: [String]
-  init?(rows: [ResultFile], enabled: [String], tasks: [RunInfo]) {
+  let exactBytes: Bool
+  init?(rows: [ResultFile], enabled: [String], tasks: [RunInfo], exactBytes: Bool = true) {
     guard let first = rows.first, rows.count > 1, first.group > 0,
-      rows.allSatisfy({ $0.group == first.group && $0.size == first.size }),
+      rows.allSatisfy({ $0.group == first.group && (!exactBytes || $0.size == first.size) }),
       Set(rows.map(\.path)).count == rows.count
     else { return nil }
+    self.exactBytes = exactBytes
     agents = enabled
     let writes = Dictionary(
       grouping: tasks.flatMap { task in
@@ -69,6 +71,47 @@ struct CopyReview: Identifiable {
       "从本机已逐字节确认相同的文件中查找可能的原件。copy 表示名称像副本，newest 表示最近修改，agentWrite 表示有 Agent 写入记录。sameFolder 表示同目录还有相同文件。写入记录和修改时间不能证明哪份是原件，跨目录时需考虑不同用途。仅使用下面的数据，不调用工具。建议保留一份并用一句中文说明理由，不确定时 keep 填 0。仅返回 JSON，格式为",
       "Find a likely original among byte-identical files. copy is a copy-like name, newest is most recently modified, agentWrite means a recorded agent write. sameFolder means another match in this folder. Different folders may serve different purposes. Dates and writes do not establish origin. Use only these facts and no tools. Suggest one file to keep, or 0 if uncertain. Give a brief reason. Return only JSON shaped as"
     ) + " {\"keep\":1,\"reason\":\"…\"}\n" + facts
+  }
+
+  // 包含文件名、包内目录清单、内容摘要及本地对比结论，供用户审阅确认后发给所选 Agent。
+  func detailedPrompt(inspection: PackageInspection?) -> String {
+    let newest = entries.compactMap { $0.stamp?.modified }.max()
+    let infoByPath = Dictionary(
+      uniqueKeysWithValues: (inspection?.items ?? []).map { ($0.path, $0) })
+    var blocks = [String]()
+    for e in entries {
+      let fileURL = url(e.path)
+      let name = fileURL.lastPathComponent
+      let parent = fileURL.deletingLastPathComponent().lastPathComponent
+      let mtime = e.stamp.map { dateLabel(Date(timeIntervalSince1970: Double($0.modified))) } ?? "-"
+      var lines = [
+        "#\(e.id) 名称=\(name) | 所在目录=\(parent) | 大小=\(bytes(e.file.size)) | 修改=\(mtime) | 疑似副本名=\(e.copyName) | 最新=\(newest != nil && e.stamp?.modified == newest) | Agent写入=\(!e.writers.isEmpty)"
+      ]
+      if let item = infoByPath[e.path] {
+        lines.append("  类型=\(item.kind) | 条目数=\(item.entry_count.map(String.init) ?? "-") | SHA256=\(item.sha256.map { String($0.prefix(12)) } ?? "-")")
+        if !item.entries.isEmpty {
+          lines.append("  包内条目: " + item.entries.prefix(12).joined(separator: ", "))
+        }
+        if !item.text_preview.isEmpty {
+          let snippet = item.text_preview.replacingOccurrences(of: "\n", with: " ").prefix(260)
+          lines.append("  内容摘要: \(snippet)")
+        }
+      }
+      blocks.append(lines.joined(separator: "\n"))
+    }
+    let header = exactBytes
+      ? L(
+        "请判断下面这组内容完全相同的文件中哪一份更适合作为原件保留：",
+        "Determine which byte-identical file is the best original to keep:")
+      : L(
+        "请结合文件名、大小、修改时间、包内目录清单与内容摘要，判断下面这组疑似重复/多版本文件中哪一份最适合作为主版本保留，并简要说明其余版本差异：",
+        "Compare filenames, sizes, timestamps, package entries, and content snippets to pick the best primary version to keep and note differences:")
+    let comp = inspection?.comparison ?? ""
+    return header
+      + "\n"
+      + (comp.isEmpty ? "" : "本地比对结论: \(comp)\n")
+      + "不要调用任何工具，仅依据下方信息判断；不确定时 keep 填 0。仅返回 JSON，格式为 {\"keep\":1,\"reason\":\"一句中文理由\"}\n\n"
+      + blocks.joined(separator: "\n\n")
   }
   struct Advice: Decodable {
     let keep: Int
@@ -106,11 +149,14 @@ struct CopyReview: Identifiable {
       let writes = Set(tasks.flatMap(\.outputs))
       let groups = Dictionary(grouping: rows, by: \.group)
       ranked = groups.compactMap { id, files -> Candidate? in
-        guard id > 0, files.count > 1, let first = files.first, first.size >= 0,
-          files.allSatisfy({ $0.size == first.size }), Set(files.map(\.path)).count == files.count
-        else { return nil }
-        let (extra, overflow) = first.size.multipliedReportingOverflow(by: Int64(files.count - 1))
-        guard !overflow else { return nil }
+        guard id > 0, files.count > 1, Set(files.map(\.path)).count == files.count else {
+          return nil
+        }
+        let sortedSizes = files.map { max(0, $0.size) }.sorted(by: >)
+        let extra = sortedSizes.dropFirst().reduce(Int64(0)) { acc, v in
+          let (sum, overflow) = acc.addingReportingOverflow(v)
+          return overflow ? acc : sum
+        }
         return Candidate(
           id: id, copies: files.count - 1, extra: extra,
           folders: Set(files.map { url($0.path).deletingLastPathComponent().path }).count,
@@ -181,7 +227,11 @@ struct CopyReview: Identifiable {
     else { return [] }
     var done = Set<Int>()
     for entry in entries where selected.contains(entry.id) {
-      guard keeper.stamp != entry.stamp, (try? identical(keeper, entry)) == true else { continue }
+      if exactBytes {
+        guard keeper.stamp != entry.stamp, (try? identical(keeper, entry)) == true else { continue }
+      } else {
+        guard keeper.stamp != entry.stamp, valid(entry), valid(keeper) else { continue }
+      }
       do {
         try recycle(url(entry.path))
         done.insert(entry.id)

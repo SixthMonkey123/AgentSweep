@@ -8,6 +8,8 @@ let slideRoot = tempRoot + "/workbuddy-editor-sdk-sandbox/tmp/slide"
 let snapshotRoot = tempRoot + "/slidep-file-snapshots"
 let workIDs = ["com.tencent.workbuddy.mac", "com.workbuddy.workbuddy-ai"]
 let shared = "wb.presentation"
+let workspaceCacheID = "workspace.process-cache"
+var workspaceCWDs = [String]()
 let GB: Int64 = 1_000_000_000
 func bytes(_ n: Int64) -> String {
   n == 0 ? "0 B" : ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
@@ -27,7 +29,8 @@ struct Agent: Codable, Identifiable {
   var extra: [String] = []
   var builtIn: Bool = true
   var running: Bool {
-    NSWorkspace.shared.runningApplications.contains { app in
+    if id == workspaceCacheID { return false }
+    return NSWorkspace.shared.runningApplications.contains { app in
       if id == shared { return workIDs.contains(app.bundleIdentifier ?? "") }
       return app.bundleIdentifier == id || (!self.app.isEmpty && app.bundleURL?.path == self.app)
     }
@@ -35,6 +38,7 @@ struct Agent: Codable, Identifiable {
 }
 let defaults: [Agent] = [
   Agent(id: shared, name: "WorkBuddy · PPT", limit: 5),
+  Agent(id: workspaceCacheID, name: L("工作区过程缓存", "Workspace Caches"), limit: 5, mode: 0),
   Agent(
     id: workIDs[0], name: L("WorkBuddy 国内版", "WorkBuddy CN"), app: "/Applications/WorkBuddy.app"),
   Agent(
@@ -67,6 +71,56 @@ enum Kind { case watch, cache, logs, slides, snapshots }
 struct Root {
   let path: String, title: String, kind: Kind
 }
+let processCacheDirNames: Set<String> = [
+  ".build", "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+  ".vite", ".nuxt", ".turbo", ".parcel-cache", ".cache", ".agentsweep",
+  "scratch", "tmp", ".tmp", "DerivedData", "browser_evidence", "browser_sandbox",
+  ".system_generated", "worktrees", "editor-sdk-backup", "knowledge-upload-tmp",
+]
+
+func workspaceProcessCacheRoots(cwds: [String]) -> [Root] {
+  var result = [Root]()
+  var seen = Set<String>()
+  let unique = Array(Set(cwds.filter { !$0.isEmpty && $0 != "/" && $0 != home && isDir($0) })).sorted()
+  for cwd in unique {
+    let baseName = url(cwd).lastPathComponent
+    for child in kids(cwd) where child != ".git" {
+      let p1 = cwd + "/" + child
+      guard isDir(p1) else { continue }
+      let st1 = metadata(p1)
+      if let s = st1, s.st_mode & S_IFMT == S_IFLNK { continue }
+      if processCacheDirNames.contains(child) {
+        if seen.insert(p1.lowercased()).inserted {
+          result.append(Root(path: p1, title: "\(baseName) / \(child)", kind: .watch))
+        }
+        continue
+      }
+      if child == "node_modules" || child == ".next" {
+        let sub = p1 + "/cache"
+        if child == "node_modules" {
+          let nsub = p1 + "/.cache"
+          if isDir(nsub), seen.insert(nsub.lowercased()).inserted {
+            result.append(Root(path: nsub, title: "\(baseName) / node_modules/.cache", kind: .watch))
+          }
+        } else if isDir(sub), seen.insert(sub.lowercased()).inserted {
+          result.append(Root(path: sub, title: "\(baseName) / .next/cache", kind: .watch))
+        }
+        continue
+      }
+      // 最多向下一层扫描子项目过程缓存（如 Engine/target）
+      for grand in kids(p1) where processCacheDirNames.contains(grand) {
+        let p2 = p1 + "/" + grand
+        guard isDir(p2) else { continue }
+        if let s = metadata(p2), s.st_mode & S_IFMT == S_IFLNK { continue }
+        if seen.insert(p2.lowercased()).inserted {
+          result.append(Root(path: p2, title: "\(baseName) / \(child)/\(grand)", kind: .watch))
+        }
+      }
+    }
+  }
+  return result
+}
+
 func candidates(_ a: Agent) -> [Root] {
   var list = [Root]()
   func add(_ path: String, _ title: String, _ kind: Kind = .watch) {
@@ -78,16 +132,24 @@ func candidates(_ a: Agent) -> [Root] {
   case shared:
     add(slideRoot, L("编辑素材 · 两版共用", "Slide assets · shared"), .slides)
     add(snapshotRoot, L("历史快照 · 两版共用", "Snapshots · shared"), .snapshots)
+  case workspaceCacheID:
+    list.append(contentsOf: workspaceProcessCacheRoots(cwds: workspaceCWDs))
   case workIDs[0], workIDs[1]:
     let base = home + (a.id == workIDs[0] ? "/.workbuddy" : "/.workbuddy-ai")
     add(base + "/cache", L("运行缓存", "Runtime cache"))
     add(base + "/editor-sdk-static-cache", L("编辑器静态资源", "Editor assets"))
+    add(base + "/sessions", L("会话记录", "Sessions"))
+    add(base + "/tmp", L("过程临时文件", "Temp files"))
     add(base + "/logs", L("运行日志", "Logs"), .logs)
     add(base + "/editor-sdk-backup", L("编辑器备份", "Editor backup"))
     add(base + "/knowledge-upload-tmp", L("上传暂存", "Pending uploads"))
   case "com.openai.codex":
     names.append("Codex")
     add(home + "/.codex/cache", L("模型与工具缓存", "Model & tool cache"))
+    add(home + "/.codex/sessions", L("会话记录", "Sessions"))
+    add(home + "/.codex/archived_sessions", L("归档会话", "Archived sessions"))
+    add(home + "/.codex/tmp", L("过程临时文件", "Temp files"))
+    add(home + "/.codex/worktrees", L("工作树缓存", "Worktrees"))
     add(home + "/.codex/log", L("运行日志", "Logs"), .logs)
   case "com.bot.pc.doubao":
     let d = home + "/Library/Application Support/Doubao/"
@@ -98,10 +160,17 @@ func candidates(_ a: Agent) -> [Root] {
   case "com.google.antigravity":
     names += ["Antigravity IDE", "antigravity", "com.google.antigravity-ide"]
     add(home + "/.gemini/antigravity/cache", L("运行缓存", "Runtime cache"))
+    add(home + "/.gemini/antigravity/brain", L("会话产物与截图", "Session artifacts"))
+    add(home + "/.gemini/antigravity/sidecar_data", L("后台任务数据", "Sidecar data"))
+    add(home + "/.gemini/antigravity/recordings", L("录制缓存", "Recordings"))
     add(home + "/.gemini/antigravity/log", L("运行日志", "Logs"), .logs)
   case "com.deepseek.dsh":
     names += ["@deepseek-ai/dsh-desktop", "dsh-desktop"]
     add(home + "/Library/Caches/@deepseek-aidsh-desktop-updater", L("桌面更新包", "Desktop updates"))
+    add(home + "/.dsh/sessions", L("会话记录", "Sessions"))
+    add(home + "/.dsh/cache", L("运行缓存", "Runtime cache"))
+    add(home + "/.dsh/tmp", L("过程临时文件", "Temp files"))
+    add(home + "/.dsh/logs", L("运行日志", "Logs"), .logs)
   default: break
   }
   for name in names where !name.isEmpty && !name.contains("..") && !name.hasPrefix("/") {

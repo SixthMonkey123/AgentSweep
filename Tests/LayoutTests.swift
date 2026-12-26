@@ -63,12 +63,16 @@ import SwiftUI
           ? (0..<24).map {
             ResultFile(path: "/example/\($0)", detail: "1", size: 128, group: 0)
           } : []
-        for page in [0, 1, 2, 1, 0] {
+        for page in [0, 1, 2, 0, 2, 1, 2, 0] {
           workspace.page = page
           RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
           host.layoutSubtreeIfNeeded()
           precondition(
             window.frame == frame && host.bounds.size == size, "Window changed on page \(page)")
+          if populated && page == 2 {
+            precondition(workspace.rows.count == 24, "Disk Management rows lost after round-trip")
+            precondition(host.bounds.height > 400, "Disk Management collapsed after round-trip")
+          }
           let pickers = controls(host)
           guard let nav = pickers.first(where: { $0.segmentCount == 3 }) else {
             fatalError("Navigation control not found")

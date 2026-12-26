@@ -77,6 +77,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     if launch != keyAELaunchedAsLogInItem { show() }
     workspace.badge = { count in NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil }
     workspace.notify = { [weak self] in self?.notify($0) }
+    workspace.onWorkspaceDirs = { [weak self] dirs in self?.m.updateWorkspaces(dirs) }
     m.pauseAutomatic = { [weak self] in self?.workspace.protect ?? true }
     workspace.start()
     m.start()

@@ -59,8 +59,10 @@ final class Model: ObservableObject {
         if let old = p.agents.first(where: { $0.id == canonical.id }) {
           current.limit = min(500, max(1, old.limit))
           current.mode =
-            (0...2).contains(old.mode) && canonical.id != shared
-            ? old.mode : (old.mode == 0 ? 0 : 1)
+            canonical.id == workspaceCacheID
+            ? 0
+            : ((0...2).contains(old.mode) && canonical.id != shared
+              ? old.mode : (old.mode == 0 ? 0 : 1))
           current.extra = old.extra
         }
         return current
@@ -146,6 +148,13 @@ final class Model: ObservableObject {
       }
     }
     stream?.start()
+  }
+  func updateWorkspaces(_ dirs: [String]) {
+    let cleaned = Array(Set(dirs.filter { !$0.isEmpty && $0 != "/" && $0 != home && isDir($0) })).sorted()
+    guard cleaned != workspaceCWDs else { return }
+    workspaceCWDs = cleaned
+    dirty = true
+    if !busy && reviewID == nil && !unloading { refresh() }
   }
   func refresh() {
     guard !busy, reviewID == nil, !unloading else { return }

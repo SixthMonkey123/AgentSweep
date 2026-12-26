@@ -84,6 +84,15 @@ final class Workspace: ObservableObject {
   @Published var mode = 0
   @Published var info = ""
   @Published var scanning = false
+  @Published var writer = ""
+  struct ModeSnapshot {
+    var folders: [String]
+    var query: String
+    var rows: [ResultFile]
+    var info: String
+  }
+  var modeCache = [Int: ModeSnapshot]()
+  var onWorkspaceDirs: (([String]) -> Void)?
   var since = 0, until = 0
   var notify: ((String) -> Void)?
   var initialized = false
@@ -145,6 +154,8 @@ final class Workspace: ObservableObject {
       self.tasks = list
       self.badge?(list.filter { $0.group == 1 }.count)
       self.initialized = true
+      let cwds = Array(Set(list.map(\.cwd).filter { !$0.isEmpty })).sorted()
+      self.onWorkspaceDirs?(cwds)
     }
   }
   func toggle(_ agent: String) {
@@ -191,12 +202,30 @@ final class Workspace: ObservableObject {
     page = 2
     search()
   }
+  func saveCurrentMode() {
+    modeCache[mode] = ModeSnapshot(folders: folders, query: query, rows: rows, info: info)
+  }
+  func switchMode(_ newMode: Int) {
+    guard newMode != mode else { return }
+    modeCache[mode] = ModeSnapshot(folders: folders, query: query, rows: rows, info: info)
+    mode = newMode
+    if let snap = modeCache[newMode], snap.folders == folders && snap.query == query {
+      rows = snap.rows
+      info = snap.info
+    } else {
+      rows = []
+      info = ""
+    }
+  }
   func search() {
     guard !folders.isEmpty, !scanning else { return }
+    let activeMode = mode
+    let activeFolders = folders
+    let activeQuery = query
     scanning = true
     rows = []
     info = L("扫描中…", "Scanning…")
-    job = call(["scan", String(mode), query, String(since), String(until)] + folders) { r in
+    job = call(["scan", String(activeMode), activeQuery, String(since), String(until)] + activeFolders) { r in
       self.job = nil
       self.scanning = false
       self.rows = r.rows ?? []
@@ -207,6 +236,8 @@ final class Workspace: ObservableObject {
         ?? L(
           "匹配 \(count) 项 · 显示 \(self.rows.count) 项 · 跳过 \(skipped) 项",
           "\(count) matches · \(self.rows.count) shown · \(skipped) skipped")
+      self.modeCache[activeMode] = ModeSnapshot(
+        folders: activeFolders, query: activeQuery, rows: self.rows, info: self.info)
     }
   }
 }
@@ -260,11 +291,36 @@ struct WorkspaceView: View {
     }.tint(sea)
   }
 
-  @ViewBuilder private var pageContent: some View {
-    switch w.page {
-    case 1: taskView
-    case 2: FilesView(w: w)
-    default: Dashboard(m: m)
+  // 保持三个页面常驻挂载，避免切回「磁盘管理」时视图重建或 ScrollView 塌陷空白。
+  private var pageContent: some View {
+    ZStack(alignment: .topLeading) {
+      Dashboard(m: m)
+        .frame(
+          minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+          alignment: .topLeading
+        )
+        .opacity(w.page == 0 ? 1 : 0)
+        .allowsHitTesting(w.page == 0)
+        .accessibilityHidden(w.page != 0)
+        .zIndex(w.page == 0 ? 1 : 0)
+      taskView
+        .frame(
+          minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+          alignment: .topLeading
+        )
+        .opacity(w.page == 1 ? 1 : 0)
+        .allowsHitTesting(w.page == 1)
+        .accessibilityHidden(w.page != 1)
+        .zIndex(w.page == 1 ? 1 : 0)
+      FilesView(w: w)
+        .frame(
+          minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+          alignment: .topLeading
+        )
+        .opacity(w.page == 2 ? 1 : 0)
+        .allowsHitTesting(w.page == 2)
+        .accessibilityHidden(w.page != 2)
+        .zIndex(w.page == 2 ? 1 : 0)
     }
   }
 

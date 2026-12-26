@@ -214,7 +214,7 @@ struct Dashboard: View {
         in: 1...500
       ).fixedSize()
       Spacer()
-      if m.active.builtIn {
+      if m.active.builtIn && m.selection != workspaceCacheID {
         Picker(
           L("清理方式", "Cleanup"),
           selection: Binding(
@@ -238,7 +238,7 @@ struct Dashboard: View {
           if m.selection != shared { Text(L("自动移入废纸篓", "Auto Trash")).tag(2) }
         }.fixedSize()
       } else {
-        Badge(text: L("自选应用 · 仅监控", "Monitor only"))
+        Badge(text: L(m.selection == workspaceCacheID ? "工作区过程缓存 · 只读监控" : "自选应用 · 仅监控", "Monitor only"))
       }
     }.disabled(m.busy)
   }
