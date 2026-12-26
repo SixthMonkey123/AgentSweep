@@ -22,6 +22,13 @@ struct CopyStamp: Equatable {
   static func read(_ p: String) -> CopyStamp? { metadata(p).flatMap(CopyStamp.init) }
 }
 
+struct DuplicateGuidance {
+  let isKeeper: Bool
+  let tier: AdviceTier
+  let badge: String
+  let reason: String
+}
+
 struct CopyReview: Identifiable {
   struct Entry: Identifiable {
     let id: Int
@@ -55,6 +62,86 @@ struct CopyReview: Identifiable {
         id: i + 1, file: file, stamp: CopyStamp.read(file.path),
         writers: Set(writes[file.path, default: []].map { $0.1 }).sorted())
     }
+  }
+
+  static func localGuidance(for rows: [ResultFile], exactBytes: Bool) -> [String: DuplicateGuidance] {
+    guard rows.count > 1 else { return [:] }
+    let copyRegex = #"(副本|拷贝|copy|duplicate|bak|backup|old|旧版|草稿|draft|tmp|temp|\([0-9]+\)|（[0-9]+）)($|[ _.-])"#
+    let finalRegex = #"(final|终稿|定稿|最终版|最新版)($|[ _.-])"#
+    func modifiedTime(_ path: String) -> Int {
+      if let stamp = CopyStamp.read(path) { return stamp.modified }
+      let attrs = try? fm.attributesOfItem(atPath: path)
+      return (attrs?[.modificationDate] as? Date).map { Int($0.timeIntervalSince1970) } ?? 0
+    }
+    let meta = rows.map { row -> (row: ResultFile, mtime: Int, isCopyName: Bool, isFinal: Bool, nameLen: Int) in
+      let stem = url(row.path).deletingPathExtension().lastPathComponent.lowercased()
+      return (
+        row: row,
+        mtime: modifiedTime(row.path),
+        isCopyName: match(stem, copyRegex),
+        isFinal: match(stem, finalRegex),
+        nameLen: url(row.path).lastPathComponent.count
+      )
+    }
+    let maxTime = meta.map(\.mtime).max() ?? 0
+    let maxSize = meta.map { $0.row.size }.max() ?? 0
+    func score(_ m: (row: ResultFile, mtime: Int, isCopyName: Bool, isFinal: Bool, nameLen: Int)) -> Int {
+      var s = 0
+      if m.isCopyName { s -= 40 }
+      if m.row.path.contains("/Downloads/") || m.row.path.contains("/Desktop/")
+        || m.row.path.contains("/tmp/") || m.row.path.contains("/temp/")
+      {
+        s -= 10
+      }
+      if m.isFinal { s += 15 }
+      if maxTime > 0 && m.mtime == maxTime { s += 25 }
+      if !exactBytes && maxSize > 0 && m.row.size == maxSize { s += 15 }
+      return s
+    }
+    let ranked = meta.sorted { a, b in
+      let sa = score(a)
+      let sb = score(b)
+      if sa != sb { return sa > sb }
+      if a.mtime != b.mtime { return a.mtime > b.mtime }
+      if !exactBytes && a.row.size != b.row.size { return a.row.size > b.row.size }
+      if a.nameLen != b.nameLen { return a.nameLen < b.nameLen }
+      return a.row.path < b.row.path
+    }
+    guard let keeper = ranked.first else { return [:] }
+    var out = [String: DuplicateGuidance]()
+    let keeperReason: String
+    if exactBytes {
+      keeperReason = keeper.isCopyName
+        ? L("组内相对最新或名称更短，建议保留一份为主版本", "Newest or shortest copy; keep as primary.")
+        : L("最新且无副本命名，建议保留为主版本", "Newest without copy markers; keep as primary.")
+    } else {
+      keeperReason = L("体积更完整或时间更新，建议优先保留为主版本", "More complete or newer; keep as primary.")
+    }
+    out[keeper.row.path] = DuplicateGuidance(
+      isKeeper: true, tier: .keep, badge: L("建议保留", "Keep"), reason: keeperReason)
+    for item in ranked.dropFirst() {
+      let isIdentical = exactBytes
+        || item.row.detail.contains("内容完全一致")
+        || item.row.detail.contains("= bytes")
+      if isIdentical {
+        let reason = item.isCopyName
+          ? L("与保留版本内容完全一致且含副本命名，可移入废纸篓", "Byte-identical with copy name; safe to trash.")
+          : L("与保留版本内容完全一致，属于冗余副本，可移入废纸篓", "Byte-identical redundant copy; safe to trash.")
+        out[item.row.path] = DuplicateGuidance(
+          isKeeper: false, tier: .safe, badge: L("建议可删", "Safe to delete"), reason: reason)
+      } else {
+        let reason = L(
+          "疑似较早或不同版本（非完全一致），建议点「复核」查看包内差异后再删",
+          "Possibly older or different version; inspect contents before deleting.")
+        out[item.row.path] = DuplicateGuidance(
+          isKeeper: false, tier: .caution, badge: L("按需核对", "Check diff"), reason: reason)
+      }
+    }
+    return out
+  }
+
+  var localGuidance: [String: DuplicateGuidance] {
+    CopyReview.localGuidance(for: entries.map(\.file), exactBytes: exactBytes)
   }
 
   // The only model input. Never interpolate names, paths or user-provided text.

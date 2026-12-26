@@ -27,17 +27,94 @@ enum FinderActions {
   }
 }
 
+enum AdviceTier: String, CaseIterable {
+  case safe, caution, keep
+  var label: String {
+    switch self {
+    case .safe: return L("建议可清", "Safe to clean")
+    case .caution: return L("按需清理", "Clean if idle")
+    case .keep: return L("建议保留", "Keep")
+    }
+  }
+  var color: Color {
+    switch self {
+    case .safe: return sea
+    case .caution: return .orange
+    case .keep: return .blue
+    }
+  }
+}
+
+struct DeletionAdvice {
+  let tier: AdviceTier
+  let reason: String
+
+  static func forRoot(_ root: Root) -> DeletionAdvice {
+    let last = url(root.path).lastPathComponent
+    if root.kind == .slides || root.kind == .snapshots {
+      return DeletionAdvice(
+        tier: .caution,
+        reason: L(
+          "PPT 编辑素材或历史快照，确认文稿已保存导出后再按需清理",
+          "Slide assets or snapshots; clean only after saving your presentation."))
+    }
+    let safeNames: Set<String> = [
+      "cache", "logs", "log", "editor-sdk-static-cache", "gecko_cache", "ClipboardTemp",
+      "browser_evidence", "browser_sandbox", ".system_generated", ".vite", ".nuxt", ".turbo",
+      ".parcel-cache", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+      "DerivedData", ".cache",
+    ]
+    if root.kind == .cache || root.kind == .logs || safeNames.contains(last)
+      || root.path.contains("/Library/Caches/") || root.path.hasSuffix(".ShipIt")
+      || root.path.hasSuffix("node_modules/.cache") || root.path.hasSuffix(".next/cache")
+    {
+      return DeletionAdvice(
+        tier: .safe,
+        reason: L(
+          "运行/编译缓存或旧日志，删除后自动重建，不影响源码与正式文件",
+          "Regenerated automatically; safe to clean without affecting documents."))
+    }
+    let cautionNames: Set<String> = [
+      ".build", "target", "tmp", ".tmp", "scratch", "worktrees",
+      "editor-sdk-backup", "knowledge-upload-tmp", "update_download",
+    ]
+    if cautionNames.contains(last) || root.path.contains("-updater") {
+      return DeletionAdvice(
+        tier: .caution,
+        reason: L(
+          "构建产物、更新包或过程草稿，确认当前任务已完成后可清理（下次构建会重编）",
+          "Build artifacts, installers or temp drafts; clean when current work is done."))
+    }
+    return DeletionAdvice(
+      tier: .keep,
+      reason: L(
+        "包含历史会话、上下文记录或自选目录，不确定时建议保留并先打开核对",
+        "Contains session history, context or custom files; inspect before deleting."))
+  }
+
+  static func forResultFile(_ row: ResultFile) -> DeletionAdvice? {
+    guard let t = row.tier, let tier = AdviceTier(rawValue: t) else { return nil }
+    return DeletionAdvice(tier: tier, reason: row.advice ?? "")
+  }
+}
+
 struct FolderRow: View {
   let row: Row
   @State private var hover = false
   var body: some View {
+    let guide = DeletionAdvice.forRoot(row.root)
     Button {
       FinderActions.open(row.id)
     } label: {
       HStack(spacing: 9) {
         Image(systemName: hover ? "folder.fill" : "folder").foregroundStyle(sea).font(.title3)
-        VStack(alignment: .leading, spacing: 5) {
-          Text(row.root.title).fontWeight(.medium)
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 6) {
+            Text(row.root.title).fontWeight(.medium).lineLimit(1)
+            Badge(text: guide.tier.label, color: guide.tier.color)
+          }
+          Text(guide.reason).font(.caption).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.tail).help(guide.reason)
           if row.repeatBytes > 0 {
             Text(
               L("疑似重复素材 ", "Possible duplicates ") + bytes(row.repeatBytes)
@@ -45,7 +122,7 @@ struct FolderRow: View {
             ).font(.caption).foregroundStyle(.orange)
           }
           Text((row.id as NSString).abbreviatingWithTildeInPath)
-            .lineLimit(1).truncationMode(.middle).font(.caption).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.middle).font(.caption2).foregroundStyle(.tertiary)
         }.frame(maxWidth: .infinity, alignment: .leading)
         if row.incomplete {
           Badge(text: L("部分跳过", "Partial"))

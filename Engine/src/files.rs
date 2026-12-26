@@ -13,6 +13,10 @@ struct Row {
     size: u64,
     group: usize,
     detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tier: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    advice: Option<String>,
 }
 fn digest(path: &Path) -> R<[u8; 32]> {
     let mut h = Sha256::new();
@@ -382,6 +386,165 @@ fn is_loose_temp_file(path: &Path, size: u64) -> bool {
     false
 }
 
+fn classify_process_cache(path: &Path, is_dir: bool) -> (&'static str, &'static str) {
+    if !is_dir {
+        return (
+            "safe",
+            "临时文件或历史日志，移入废纸篓不影响项目代码与正式文档",
+        );
+    }
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let parent_name = path
+        .parent()
+        .and_then(|p| p.file_name())
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if matches!(
+        name.as_str(),
+        ".vite"
+            | ".nuxt"
+            | ".turbo"
+            | ".parcel-cache"
+            | "__pycache__"
+            | ".pytest_cache"
+            | ".mypy_cache"
+            | ".ruff_cache"
+            | "DerivedData"
+            | "browser_evidence"
+            | "browser_sandbox"
+            | ".system_generated"
+            | ".cache"
+    ) || (name == "cache" && (parent_name == ".next" || parent_name == "node_modules"))
+    {
+        return (
+            "safe",
+            "自动生成的编译/运行缓存，清理后可自动重建，不影响源码和正式文件",
+        );
+    }
+    if matches!(
+        name.as_str(),
+        ".build"
+            | "target"
+            | "tmp"
+            | ".tmp"
+            | "scratch"
+            | "worktrees"
+            | "editor-sdk-backup"
+            | "knowledge-upload-tmp"
+    ) {
+        return (
+            "caution",
+            "构建产物、工作树或过程草稿，确认当前任务已完成且无未保存文件后再清理（下次构建会重新耗时编译）",
+        );
+    }
+    (
+        "keep",
+        "可能包含工具状态或历史记录，不确定用途时建议保留",
+    )
+}
+
+fn should_skip_dir(path: &Path, root_path: &Path, is_home_root: bool, mode: u8) -> bool {
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if matches!(
+        name.as_str(),
+        ".git"
+            | ".Trash"
+            | ".Trashes"
+            | ".Spotlight-V100"
+            | ".fseventsd"
+            | ".DocumentRevisions-V100"
+            | ".TemporaryItems"
+    ) || name.ends_with(".app")
+        || name.ends_with(".photoslibrary")
+        || name.ends_with(".framework")
+        || name.ends_with(".xcarchive")
+    {
+        return true;
+    }
+    if is_home_root {
+        if let Ok(rel) = path.strip_prefix(root_path) {
+            let rel_str = rel.to_string_lossy();
+            const ALWAYS_SKIP_HOME: &[&str] = &[
+                "Library/CloudStorage",
+                "Library/Mobile Documents",
+                "Library/Mail",
+                "Library/Messages",
+                "Library/Photos",
+                "Library/Containers",
+                "Library/Group Containers",
+                "Library/Keychains",
+                "Library/Preferences",
+                "Library/Saved Application State",
+                "Library/Fonts",
+                "Library/Audio",
+                "Library/Voices",
+                "Library/Safari",
+                "Library/Calendars",
+                "Library/Contacts",
+                "Library/Cookies",
+                "Library/Accounts",
+                "Library/Developer/CoreSimulator",
+                "Library/Application Support/CloudDocs",
+                "Library/Application Support/MobileSync",
+                ".npm",
+                ".cargo/registry",
+                ".cargo/git",
+                ".rustup",
+                "go/pkg",
+                ".pnpm-store",
+                ".yarn",
+                ".gradle",
+                ".m2",
+                ".pyenv",
+                ".nvm",
+                ".rbenv",
+                ".conda",
+                "miniconda3",
+                "anaconda3",
+                ".bun",
+                ".local",
+            ];
+            if ALWAYS_SKIP_HOME.contains(&rel_str.as_ref()) {
+                return true;
+            }
+            if mode != 6 && (rel_str == "Library" || (rel.components().count() == 1 && name.starts_with('.'))) {
+                return true;
+            }
+        }
+        if mode != 6 {
+            if name.starts_with(".venv")
+                || matches!(
+                    name.as_str(),
+                    "node_modules"
+                        | "venv"
+                        | "target"
+                        | ".build"
+                        | "DerivedData"
+                        | "__pycache__"
+                        | ".next"
+                        | ".nuxt"
+                        | ".turbo"
+                        | ".vite"
+                        | ".parcel-cache"
+                        | ".cache"
+                        | ".agentsweep"
+                )
+            {
+                return true;
+            }
+        } else if name.starts_with(".venv") || name == "venv" {
+            return true;
+        }
+    }
+    false
+}
+
 fn dir_stats(root: &Path, max_entries: usize) -> (u64, usize, usize) {
     let mut total_bytes = 0u64;
     let mut count = 0usize;
@@ -411,16 +574,27 @@ fn dir_stats(root: &Path, max_entries: usize) -> (u64, usize, usize) {
 }
 
 fn scan_process_caches(roots: &[String], query: &str) -> R<V> {
+    const MAX_VISITED: usize = 350_000;
+    let home_dir = home();
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
     let mut skipped = 0usize;
-    for root in roots {
+    let mut visited = 0usize;
+    let mut truncated = false;
+    'outer: for root in roots {
         let root_path = Path::new(root);
         if !root_path.is_absolute() || !root_path.is_dir() {
             return Err("Invalid folder".into());
         }
+        let is_home_root = root_path == home_dir
+            || fs::canonicalize(root_path).ok() == fs::canonicalize(&home_dir).ok();
         let mut iter = WalkDir::new(root_path).follow_root_links(false).into_iter();
         while let Some(next) = iter.next() {
+            visited += 1;
+            if visited >= MAX_VISITED {
+                truncated = true;
+                break 'outer;
+            }
             let Ok(e) = next else {
                 skipped += 1;
                 continue;
@@ -441,7 +615,28 @@ fn scan_process_caches(roots: &[String], query: &str) -> R<V> {
                 if path == root_path {
                     continue;
                 }
-                if e.file_name() == ".git" {
+                if should_skip_dir(&path, root_path, is_home_root, 6) {
+                    iter.skip_current_dir();
+                    continue;
+                }
+                if e.file_name() == "node_modules" {
+                    let nm_cache = path.join(".cache");
+                    if nm_cache.is_dir()
+                        && fuzzy(&nm_cache.to_string_lossy(), query)
+                        && seen.insert(nm_cache.clone())
+                    {
+                        let (sz, cnt, sk) = dir_stats(&nm_cache, 50_000);
+                        skipped += sk;
+                        let (tier, advice) = classify_process_cache(&nm_cache, true);
+                        rows.push(Row {
+                            path: nm_cache,
+                            size: sz,
+                            group: 0,
+                            detail: format!("过程缓存目录 · {cnt} 项"),
+                            tier: Some(tier.into()),
+                            advice: Some(advice.into()),
+                        });
+                    }
                     iter.skip_current_dir();
                     continue;
                 }
@@ -449,11 +644,14 @@ fn scan_process_caches(roots: &[String], query: &str) -> R<V> {
                     if fuzzy(&path.to_string_lossy(), query) && seen.insert(path.clone()) {
                         let (sz, cnt, sk) = dir_stats(&path, 50_000);
                         skipped += sk;
+                        let (tier, advice) = classify_process_cache(&path, true);
                         rows.push(Row {
                             path,
                             size: sz,
                             group: 0,
                             detail: format!("过程缓存目录 · {cnt} 项"),
+                            tier: Some(tier.into()),
+                            advice: Some(advice.into()),
                         });
                     }
                     iter.skip_current_dir();
@@ -461,11 +659,14 @@ fn scan_process_caches(roots: &[String], query: &str) -> R<V> {
                 }
             } else if m.is_file() && is_loose_temp_file(&path, m.len()) {
                 if fuzzy(&path.to_string_lossy(), query) && seen.insert(path.clone()) {
+                    let (tier, advice) = classify_process_cache(&path, false);
                     rows.push(Row {
                         path,
                         size: m.len(),
                         group: 0,
                         detail: "临时/日志文件".into(),
+                        tier: Some(tier.into()),
+                        advice: Some(advice.into()),
                     });
                 }
             }
@@ -474,7 +675,7 @@ fn scan_process_caches(roots: &[String], query: &str) -> R<V> {
     rows.sort_by(|a, b| b.size.cmp(&a.size).then(a.path.cmp(&b.path)));
     let total = rows.len();
     rows.truncate(1000);
-    Ok(json!({"rows": rows, "total": total, "skipped": skipped}))
+    Ok(json!({"rows": rows, "total": total, "skipped": skipped, "truncated": truncated}))
 }
 
 // ---------------------------------------------------------------------------
@@ -623,17 +824,53 @@ fn format_diff_bytes(a: u64, b: u64) -> String {
     }
 }
 
-fn scan_similar(mut files: Vec<(PathBuf, u64, u64, String)>, skipped: usize) -> R<V> {
+fn scan_similar(
+    mut files: Vec<(PathBuf, u64, u64, String)>,
+    skipped: usize,
+    truncated: bool,
+) -> R<V> {
     let mut size_counts: HashMap<u64, usize> = HashMap::new();
     for (_, sz, _, _) in &files {
         *size_counts.entry(*sz).or_insert(0) += 1;
     }
 
-    // 预计算同大小且 <= 256MB 的 SHA-256，用于捕捉“完全改名的相同文件”
+    // 预计算同大小 SHA-256，用于捕捉“完全改名的相同文件”。
+    // 大范围全盘扫描时按体积降序限制哈希预算，避免卡在超大媒体库。
     let mut hashes: Vec<Option<[u8; 32]>> = vec![None; files.len()];
     let mut extra_skipped = skipped;
-    for (idx, (path, sz, _, _)) in files.iter().enumerate() {
-        if *sz > 0 && *sz <= 256 * 1024 * 1024 && size_counts.get(sz).copied().unwrap_or(0) >= 2 {
+    if files.len() <= 5_000 {
+        for (idx, (path, sz, _, _)) in files.iter().enumerate() {
+            if *sz > 0 && *sz <= 256 * 1024 * 1024 && size_counts.get(sz).copied().unwrap_or(0) >= 2
+            {
+                match digest(path) {
+                    Ok(h) => hashes[idx] = Some(h),
+                    Err(_) => extra_skipped += 1,
+                }
+            }
+        }
+    } else {
+        const MAX_HASH_FILES: usize = 4_000;
+        const MAX_HASH_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+        let mut candidates: Vec<usize> = files
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, (_, sz, _, _))| {
+                let cnt = size_counts.get(sz).copied().unwrap_or(0);
+                if *sz >= 4096 && *sz <= 128 * 1024 * 1024 && (2..=200).contains(&cnt) {
+                    Some(idx)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        candidates.sort_by(|&a, &b| files[b].1.cmp(&files[a].1));
+        let mut hashed_bytes = 0u64;
+        for (n, idx) in candidates.into_iter().enumerate() {
+            if n >= MAX_HASH_FILES || hashed_bytes >= MAX_HASH_BYTES {
+                break;
+            }
+            let (path, sz, _, _) = &files[idx];
+            hashed_bytes = hashed_bytes.saturating_add(*sz);
             match digest(path) {
                 Ok(h) => hashes[idx] = Some(h),
                 Err(_) => extra_skipped += 1,
@@ -641,14 +878,16 @@ fn scan_similar(mut files: Vec<(PathBuf, u64, u64, String)>, skipped: usize) -> 
         }
     }
 
-    // 保持按修改时间从新到旧排序
-    let mut norm_stems = Vec::with_capacity(files.len());
-    for (p, _, _, _) in &files {
-        norm_stems.push(normalize_stem(p));
-    }
+    // 保持按修改时间从新到旧排序；用同词干哈希表 + 2-gram 倒排索引避免 O(N^2)。
+    let norm_stems: Vec<String> = files.iter().map(|(p, _, _, _)| normalize_stem(p)).collect();
+    let stem_lens: Vec<usize> = norm_stems.iter().map(|s| s.chars().count()).collect();
 
-    let mut groups: Vec<(usize, Vec<(usize, String)>)> = Vec::new(); // (anchor_idx, members)
+    const MAX_POSTING: usize = 64;
+    const MAX_CANDIDATES: usize = 24;
+    let mut groups: Vec<(usize, Vec<(usize, String)>)> = Vec::new();
     let mut hash_group: HashMap<[u8; 32], usize> = HashMap::new();
+    let mut exact_stem_group: HashMap<(String, String), usize> = HashMap::new();
+    let mut bigram_index: HashMap<(String, (char, char)), Vec<usize>> = HashMap::new();
 
     for i in 0..files.len() {
         let mut target: Option<(usize, String)> = None;
@@ -657,14 +896,37 @@ fn scan_similar(mut files: Vec<(PathBuf, u64, u64, String)>, skipped: usize) -> 
                 target = Some((gi, "内容完全一致 · 不同文件名".into()));
             }
         }
-        if target.is_none() {
-            for (gi, (anchor, _)) in groups.iter().enumerate() {
-                if files[*anchor].3 == files[i].3 {
-                    if let Some((_score, label)) = name_similarity(&norm_stems[*anchor], &norm_stems[i])
-                    {
-                        target = Some((gi, label));
-                        break;
+        let stem = &norm_stems[i];
+        let ext = &files[i].3;
+        if target.is_none() && stem_lens[i] >= 2 {
+            if let Some(&gi) = exact_stem_group.get(&(ext.clone(), stem.clone())) {
+                target = Some((gi, "相似命名 · 同词干".into()));
+            }
+        }
+        let bgs = if target.is_none() && stem_lens[i] >= 4 {
+            stem_bigrams(stem)
+        } else {
+            HashSet::new()
+        };
+        if target.is_none() && !bgs.is_empty() {
+            let mut hit_counts: HashMap<usize, usize> = HashMap::new();
+            for bg in &bgs {
+                if let Some(list) = bigram_index.get(&(ext.clone(), *bg)) {
+                    for &gi in list {
+                        *hit_counts.entry(gi).or_insert(0) += 1;
                     }
+                }
+            }
+            let mut cands: Vec<(usize, usize)> = hit_counts
+                .into_iter()
+                .filter(|&(_, cnt)| cnt >= 2)
+                .collect();
+            cands.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            for (gi, _) in cands.into_iter().take(MAX_CANDIDATES) {
+                let anchor = groups[gi].0;
+                if let Some((_score, label)) = name_similarity(&norm_stems[anchor], stem) {
+                    target = Some((gi, label));
+                    break;
                 }
             }
         }
@@ -674,6 +936,19 @@ fn scan_similar(mut files: Vec<(PathBuf, u64, u64, String)>, skipped: usize) -> 
             let gi = groups.len();
             if let Some(h) = hashes[i] {
                 hash_group.entry(h).or_insert(gi);
+            }
+            if stem_lens[i] >= 2 {
+                exact_stem_group
+                    .entry((ext.clone(), stem.clone()))
+                    .or_insert(gi);
+            }
+            if stem_lens[i] >= 4 {
+                for bg in stem_bigrams(stem) {
+                    let list = bigram_index.entry((ext.clone(), bg)).or_default();
+                    if list.len() < MAX_POSTING {
+                        list.push(gi);
+                    }
+                }
             }
             groups.push((i, vec![(i, "基准版本".into())]));
         }
@@ -698,6 +973,8 @@ fn scan_similar(mut files: Vec<(PathBuf, u64, u64, String)>, skipped: usize) -> 
                 size: files[i].1,
                 group: 0,
                 detail,
+                tier: None,
+                advice: None,
             });
         }
         multi.push((group_bytes, grp_rows));
@@ -715,7 +992,7 @@ fn scan_similar(mut files: Vec<(PathBuf, u64, u64, String)>, skipped: usize) -> 
     rows.truncate(1000);
     // Avoid unused warning if files is consumed
     files.clear();
-    Ok(json!({"rows": rows, "total": total, "skipped": extra_skipped}))
+    Ok(json!({"rows": rows, "total": total, "skipped": extra_skipped, "truncated": truncated}))
 }
 
 // ---------------------------------------------------------------------------
@@ -947,17 +1224,23 @@ pub(crate) fn scan(args: &[String]) -> R<V> {
         return scan_process_caches(&args[6..], &query);
     }
     let video = if mode == 4 { Some(ffmpeg()?) } else { None };
+    const MAX_FILES: usize = 250_000;
+    let home_dir = home();
     let mut skipped = 0usize;
+    let mut truncated = false;
     let mut files = Vec::new();
     let mut seen = HashSet::new();
     let mut sizes = HashMap::new();
     #[cfg(unix)]
     let mut links = HashSet::new();
-    for root in &args[6..] {
-        if !Path::new(root).is_absolute() || !Path::new(root).is_dir() {
+    'roots: for root in &args[6..] {
+        let root_path = Path::new(root);
+        if !root_path.is_absolute() || !root_path.is_dir() {
             return Err("Invalid folder".into());
         }
-        let mut iter = WalkDir::new(root).follow_root_links(false).into_iter();
+        let is_home_root = root_path == home_dir
+            || fs::canonicalize(root_path).ok() == fs::canonicalize(&home_dir).ok();
+        let mut iter = WalkDir::new(root_path).follow_root_links(false).into_iter();
         while let Some(e) = iter.next() {
             let Ok(e) = e else {
                 skipped += 1;
@@ -972,6 +1255,13 @@ pub(crate) fn scan(args: &[String]) -> R<V> {
                     iter.skip_current_dir()
                 }
                 skipped += 1;
+                continue;
+            }
+            if m.is_dir() {
+                if e.path() != root_path && should_skip_dir(e.path(), root_path, is_home_root, mode)
+                {
+                    iter.skip_current_dir();
+                }
                 continue;
             }
             if !m.is_file() {
@@ -1011,8 +1301,9 @@ pub(crate) fn scan(args: &[String]) -> R<V> {
             }
             *sizes.entry(m.len()).or_insert(0usize) += 1;
             files.push((path, m.len(), t, ext));
-            if files.len() >= 200000 {
-                return Err("Select a smaller folder (200,000+)".into());
+            if files.len() >= MAX_FILES {
+                truncated = true;
+                break 'roots;
             }
         }
     }
@@ -1026,19 +1317,42 @@ pub(crate) fn scan(args: &[String]) -> R<V> {
                 size,
                 detail: t.to_string(),
                 group: 0,
+                tier: None,
+                advice: None,
             })
         }
-        return Ok(json!({"rows":rows,"skipped":skipped,"total":total}));
+        return Ok(json!({"rows":rows,"skipped":skipped,"total":total,"truncated":truncated}));
     }
     if mode == 7 {
-        return scan_similar(files, skipped);
+        return scan_similar(files, skipped, truncated);
     }
+    let large_exact = mode == 1 && files.len() > 5_000;
+    if large_exact {
+        files.retain(|(_, size, _, _)| {
+            *size >= 4096
+                && *size <= 512 * 1024 * 1024
+                && (2..=200).contains(&sizes.get(size).copied().unwrap_or(0))
+        });
+        files.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(&b.0)));
+    }
+    let mut hashed_files = 0usize;
+    let mut hashed_bytes = 0u64;
+    const MAX_HASH_FILES: usize = 5_000;
+    const MAX_HASH_BYTES: u64 = 4 * 1024 * 1024 * 1024;
     let mut groups: Vec<(Signature, Vec<Row>)> = vec![];
     let mut by_hash = HashMap::new();
     let mut text_memory = 0usize;
     for (path, size, _, ext) in files {
         if mode == 1 && sizes[&size] < 2 {
             continue;
+        }
+        if large_exact {
+            if hashed_files >= MAX_HASH_FILES || hashed_bytes >= MAX_HASH_BYTES {
+                truncated = true;
+                break;
+            }
+            hashed_files += 1;
+            hashed_bytes = hashed_bytes.saturating_add(size);
         }
         let make = || -> R<(Signature, String)> {
             Ok(match mode {
@@ -1126,9 +1440,21 @@ pub(crate) fn scan(args: &[String]) -> R<V> {
             size,
             group: 0,
             detail,
+            tier: None,
+            advice: None,
         });
     }
-    for (i, (_, g)) in groups.into_iter().filter(|(_, g)| g.len() > 1).enumerate() {
+    let mut multi_groups: Vec<Vec<Row>> = groups
+        .into_iter()
+        .filter_map(|(_, g)| if g.len() > 1 { Some(g) } else { None })
+        .collect();
+    if mode == 1 {
+        multi_groups.sort_by(|a, b| {
+            let waste = |g: &Vec<Row>| g[0].size.saturating_mul((g.len() - 1) as u64);
+            waste(b).cmp(&waste(a))
+        });
+    }
+    for (i, g) in multi_groups.into_iter().enumerate() {
         for mut r in g {
             r.group = i + 1;
             rows.push(r)
@@ -1136,7 +1462,7 @@ pub(crate) fn scan(args: &[String]) -> R<V> {
     }
     let total = rows.len();
     rows.truncate(1000);
-    Ok(json!({"rows":rows,"total":total,"skipped":skipped}))
+    Ok(json!({"rows":rows,"total":total,"skipped":skipped,"truncated":truncated}))
 }
 
 #[cfg(test)]
@@ -1179,16 +1505,52 @@ mod tests {
             root.to_string_lossy().to_string(),
         ];
         let v = scan(&args).unwrap();
+        let rows = v["rows"].as_array().unwrap();
+        let find_row = |suffix: &str| {
+            rows.iter()
+                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+        };
+        assert_eq!(find_row(".build").unwrap()["tier"].as_str(), Some("caution"));
+        assert_eq!(
+            find_row("node_modules/.cache").unwrap()["tier"].as_str(),
+            Some("safe")
+        );
+        assert_eq!(find_row("draft.tmp").unwrap()["tier"].as_str(), Some("safe"));
+        assert!(find_row("draft.tmp").unwrap()["advice"].as_str().is_some());
+        assert!(find_row("app.rs").is_none());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn process_cache_skips_git_and_node_modules_interior() {
+        let root = temp_dir("proc-skip");
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::write(root.join(".git/debug.log"), b"git-log").unwrap();
+        fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        fs::write(root.join("node_modules/pkg/debug.log"), b"pkg-log").unwrap();
+        fs::create_dir_all(root.join("node_modules/.cache/vite")).unwrap();
+        fs::write(root.join("node_modules/.cache/vite/dep.js"), b"dep").unwrap();
+
+        let args = vec![
+            "core".into(),
+            "scan".into(),
+            "6".into(),
+            "".into(),
+            "0".into(),
+            "0".into(),
+            root.to_string_lossy().to_string(),
+        ];
+        let v = scan(&args).unwrap();
         let paths: Vec<String> = v["rows"]
             .as_array()
             .unwrap()
             .iter()
             .map(|r| r["path"].as_str().unwrap().to_string())
             .collect();
-        assert!(paths.iter().any(|p| p.ends_with(".build")));
         assert!(paths.iter().any(|p| p.ends_with("node_modules/.cache")));
-        assert!(paths.iter().any(|p| p.ends_with("draft.tmp")));
-        assert!(!paths.iter().any(|p| p.ends_with("app.rs")));
+        assert!(!paths.iter().any(|p| p.contains(".git/")));
+        assert!(!paths.iter().any(|p| p.contains("node_modules/pkg")));
+        assert_eq!(v["truncated"].as_bool(), Some(false));
         let _ = fs::remove_dir_all(root);
     }
 
@@ -1224,6 +1586,45 @@ mod tests {
         assert_eq!(group_of("report_20261225.md"), group_of("report_copy.md"));
         assert_eq!(group_of("alpha.txt"), group_of("completely_different.txt"));
         assert!(group_of("unrelated_photo.png").is_none());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn similar_mode_indexed_bigrams_match_near_names() {
+        let root = temp_dir("sim-bg");
+        fs::write(root.join("product_roadmap_draft.pdf"), b"v1").unwrap();
+        fs::write(root.join("product_roadmap_review_2026.pdf"), b"v2-longer").unwrap();
+        fs::write(root.join("季度经营复盘报告.pptx"), b"ppt-1").unwrap();
+        fs::write(root.join("季度经营复盘总结报告.pptx"), b"ppt-2-longer").unwrap();
+        fs::write(root.join("完全无关表格.xlsx"), b"xlsx").unwrap();
+
+        let args = vec![
+            "core".into(),
+            "scan".into(),
+            "7".into(),
+            "".into(),
+            "0".into(),
+            "0".into(),
+            root.to_string_lossy().to_string(),
+        ];
+        let v = scan(&args).unwrap();
+        let rows = v["rows"].as_array().unwrap();
+        let group_of = |suffix: &str| {
+            rows.iter()
+                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+                .map(|r| r["group"].as_u64().unwrap())
+        };
+        assert_eq!(
+            group_of("product_roadmap_draft.pdf"),
+            group_of("product_roadmap_review_2026.pdf")
+        );
+        assert!(group_of("product_roadmap_draft.pdf").is_some());
+        assert_eq!(
+            group_of("季度经营复盘报告.pptx"),
+            group_of("季度经营复盘总结报告.pptx")
+        );
+        assert!(group_of("季度经营复盘报告.pptx").is_some());
+        assert!(group_of("完全无关表格.xlsx").is_none());
         let _ = fs::remove_dir_all(root);
     }
 

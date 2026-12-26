@@ -117,6 +117,14 @@ import Foundation
     precondition(detailed.contains("文本重合度约 68%"))
     precondition(simReview.move([1, 2]) { _ in fatalError("must keep one") }.isEmpty)
     precondition(simReview.move([1]) { precondition($0.path == v1.path) } == [1])
-    print("PASS similar-duplicate review, package-content prompt, and non-exact move retaining one")
+    let exactGuide = g.localGuidance
+    precondition(exactGuide[original.path]?.isKeeper == true && exactGuide[original.path]?.tier == .keep)
+    precondition(exactGuide[copy.path]?.isKeeper == false && exactGuide[copy.path]?.tier == .safe)
+    let simGuide = simReview.localGuidance
+    precondition(simGuide[v2.path]?.isKeeper == true && simGuide[v2.path]?.tier == .keep)
+    precondition(simGuide[v1.path]?.isKeeper == false && simGuide[v1.path]?.tier == .caution)
+    let ws = Workspace()
+    precondition(ws.folders.isEmpty && ws.scanRoots == [home])
+    print("PASS similar-duplicate review, package-content prompt, local guidance, default full-disk scope, and non-exact move retaining one")
   }
 }

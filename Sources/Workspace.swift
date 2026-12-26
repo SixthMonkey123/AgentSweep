@@ -53,6 +53,8 @@ struct ResultFile: Decodable, Identifiable {
   let path, detail: String
   let size: Int64
   let group: Int
+  var tier: String? = nil
+  var advice: String? = nil
   var id: String { path }
 }
 struct EngineReply: Decodable {
@@ -60,6 +62,7 @@ struct EngineReply: Decodable {
   var enabled: [String]?
   var rows: [ResultFile]?
   var skipped, total: Int?
+  var truncated: Bool?
   var error: String?
 }
 let agents = ["Codex", "WorkBuddy", "WorkBuddyAI", "Antigravity", "DeepSeek"]
@@ -85,6 +88,24 @@ final class Workspace: ObservableObject {
   @Published var info = ""
   @Published var scanning = false
   @Published var writer = ""
+  @Published var cacheTierFilter = "all"
+  var scanRoots: [String] { folders.isEmpty ? [home] : folders }
+  var scopeLabel: String {
+    if folders.isEmpty { return L("默认全盘", "Full disk") }
+    if folders.count == 1 { return url(folders[0]).lastPathComponent }
+    return L("已选 \(folders.count) 项", "\(folders.count) locations")
+  }
+  static func mountedVolumes() -> [(name: String, path: String)] {
+    let base = "/Volumes"
+    return kids(base).compactMap { name in
+      guard !name.hasPrefix(".") else { return nil }
+      let p = base + "/" + name
+      guard isDir(p) else { return nil }
+      let resolved = url(p).resolvingSymlinksInPath().path
+      if resolved == "/" { return nil }
+      return (name: name, path: p)
+    }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+  }
   struct ModeSnapshot {
     var folders: [String]
     var query: String
@@ -218,24 +239,36 @@ final class Workspace: ObservableObject {
     }
   }
   func search() {
-    guard !folders.isEmpty, !scanning else { return }
+    guard !scanning else { return }
     let activeMode = mode
     let activeFolders = folders
+    let rootsToScan = scanRoots
     let activeQuery = query
+    let scopeDesc = activeFolders.isEmpty
+      ? L("默认全盘（用户目录）", "Full disk (Home)")
+      : (activeFolders.count == 1
+        ? url(activeFolders[0]).lastPathComponent
+        : L("已选 \(activeFolders.count) 项", "\(activeFolders.count) locations"))
     scanning = true
     rows = []
-    info = L("扫描中…", "Scanning…")
-    job = call(["scan", String(activeMode), activeQuery, String(since), String(until)] + activeFolders) { r in
+    info = L("正在扫描 \(scopeDesc)…", "Scanning \(scopeDesc)…")
+    job = call(["scan", String(activeMode), activeQuery, String(since), String(until)] + rootsToScan) { r in
       self.job = nil
       self.scanning = false
       self.rows = r.rows ?? []
       let count = r.total ?? 0
       let skipped = r.skipped ?? 0
-      self.info =
-        r.error
-        ?? L(
-          "匹配 \(count) 项 · 显示 \(self.rows.count) 项 · 跳过 \(skipped) 项",
-          "\(count) matches · \(self.rows.count) shown · \(skipped) skipped")
+      if let err = r.error {
+        self.info = err
+      } else {
+        var msg = L(
+          "范围：\(scopeDesc) · 匹配 \(count) 项 · 显示 \(self.rows.count) 项 · 跳过 \(skipped) 项",
+          "Scope: \(scopeDesc) · \(count) matches · \(self.rows.count) shown · \(skipped) skipped")
+        if r.truncated == true {
+          msg += L(" · 已达扫描上限，可指定目录缩小范围", " · Hit scan limit, narrow scope for more")
+        }
+        self.info = msg
+      }
       self.modeCache[activeMode] = ModeSnapshot(
         folders: activeFolders, query: activeQuery, rows: self.rows, info: self.info)
     }

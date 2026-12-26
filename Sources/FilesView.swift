@@ -32,10 +32,30 @@ struct FilesView: View {
     return base
   }
   var visibleRows: [ResultFile] {
+    if w.mode == 6 {
+      guard w.cacheTierFilter != "all" else { return w.rows }
+      return w.rows.filter { ($0.tier ?? "keep") == w.cacheTierFilter }
+    }
     guard (w.mode == 1 || w.mode == 7), !w.writer.isEmpty else { return w.rows }
     let paths = Set(w.tasks.filter { $0.source == w.writer }.flatMap(\.outputs))
     let groups = Set(w.rows.filter { paths.contains($0.path) }.map(\.group))
     return w.rows.filter { groups.contains($0.group) }
+  }
+  var duplicateGuidanceMap: [String: DuplicateGuidance] {
+    guard canReviewGroup else { return [:] }
+    let grouped = Dictionary(grouping: visibleRows.filter { $0.group > 0 }, by: \.group)
+    var merged = [String: DuplicateGuidance]()
+    for (_, groupRows) in grouped {
+      let map = CopyReview.localGuidance(for: groupRows, exactBytes: w.mode == 1)
+      for (k, v) in map { merged[k] = v }
+    }
+    return merged
+  }
+  func resetScope(_ newFolders: [String]) {
+    w.folders = newFolders
+    w.rows = []
+    w.info = ""
+    w.modeCache.removeAll()
   }
   var labels: [Int: String] {
     chinese
@@ -110,37 +130,68 @@ struct FilesView: View {
       HStack {
         Text(L("磁盘管理", "Disk Management")).font(.title.bold())
         Spacer()
-        Button(L("添加目录…", "Add folders…")) {
-          let p = NSOpenPanel()
-          p.canChooseDirectories = true
-          p.canChooseFiles = false
-          p.allowsMultipleSelection = true
-          if p.runModal() == .OK {
-            for url in p.urls where !w.folders.contains(url.path) { w.folders.append(url.path) }
-            w.rows = []
-            w.info = ""
-            w.modeCache.removeAll()
+        let volumes = Workspace.mountedVolumes()
+        Menu {
+          Button {
+            resetScope([])
+          } label: {
+            if w.folders.isEmpty {
+              Label(L("默认全盘（用户目录）", "Full disk (Home)"), systemImage: "checkmark")
+            } else {
+              Text(L("默认全盘（用户目录）", "Full disk (Home)"))
+            }
           }
-        }.disabled(w.scanning)
-        if !w.folders.isEmpty {
-          Menu(L("已选 \(w.folders.count) 个目录", "\(w.folders.count) folders")) {
-            ForEach(w.folders, id: \.self) { p in
-              Button("− " + p) {
-                w.folders.removeAll { $0 == p }
-                w.rows = []
-                w.info = ""
-                w.modeCache.removeAll()
+          if !volumes.isEmpty {
+            Divider()
+            Section(L("外接盘符 / 卷宗", "Mounted drives")) {
+              ForEach(volumes, id: \.path) { vol in
+                let selected = w.folders.contains(vol.path)
+                Button {
+                  var next = w.folders
+                  if selected {
+                    next.removeAll { $0 == vol.path }
+                  } else {
+                    next.append(vol.path)
+                  }
+                  resetScope(next)
+                } label: {
+                  if selected {
+                    Label(vol.name, systemImage: "checkmark")
+                  } else {
+                    Text(vol.name)
+                  }
+                }
               }
             }
-            Divider()
-            Button(L("清空范围", "Clear folders")) {
-              w.folders = []
-              w.rows = []
-              w.info = ""
-              w.modeCache.removeAll()
+          }
+          Divider()
+          Button(L("指定目录或盘符…", "Choose folder or drive…")) {
+            let p = NSOpenPanel()
+            p.canChooseDirectories = true
+            p.canChooseFiles = false
+            p.allowsMultipleSelection = true
+            if p.runModal() == .OK {
+              var next = w.folders
+              for u in p.urls where !next.contains(u.path) { next.append(u.path) }
+              resetScope(next)
             }
-          }.fixedSize().disabled(w.scanning)
-        }
+          }
+          if !w.folders.isEmpty {
+            Divider()
+            ForEach(w.folders, id: \.self) { p in
+              Button(L("移除 ", "Remove ") + p) {
+                var next = w.folders
+                next.removeAll { $0 == p }
+                resetScope(next)
+              }
+            }
+            Button(L("恢复默认全盘", "Reset to full disk")) { resetScope([]) }
+          }
+        } label: {
+          Label(
+            L("范围：", "Scope: ") + w.scopeLabel,
+            systemImage: w.folders.isEmpty ? "internaldrive" : "folder")
+        }.fixedSize().disabled(w.scanning)
       }
       Picker(
         "",
@@ -160,8 +211,7 @@ struct FilesView: View {
         if w.scanning {
           Button(L("停止", "Stop")) { if w.job?.isRunning == true { w.job?.terminate() } }
         } else {
-          Button(L("开始查找", "Search")) { w.search() }.buttonStyle(.borderedProminent).disabled(
-            w.folders.isEmpty)
+          Button(L("开始查找", "Search")) { w.search() }.buttonStyle(.borderedProminent)
         }
       }.controlSize(.large)
       if w.mode == 1 || w.mode == 7 {
@@ -184,28 +234,87 @@ struct FilesView: View {
       Divider()
       if w.rows.isEmpty {
         ContentUnavailableView(
-          w.info.isEmpty ? L("选择目录，开始查找", "Choose folders to search") : w.info,
+          w.info.isEmpty
+            ? L("默认全盘搜索，点击「开始查找」即可扫描", "Full-disk search ready — click Search to scan")
+            : w.info,
           systemImage: w.mode == 6 ? "shippingbox" : "doc.text.magnifyingglass",
           description: Text(
-            L("扫描只在本机进行，不会自动移动或删除文件。", "Local scan. No automatic moves or deletions."))
+            L(
+              "默认扫描当前用户目录（已自动跳过系统与云盘目录）；如需指定外接盘或特定文件夹，可点右上角「范围」。扫描仅在本机进行，不会自动删改文件。",
+              "Scans your home disk by default. Use Scope in the top-right for external drives or specific folders. Local read-only scan."))
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         Text(w.info).font(.callout).foregroundStyle(.secondary)
+        if w.mode == 6 {
+          let safeRows = w.rows.filter { ($0.tier ?? "keep") == "safe" }
+          let cautionRows = w.rows.filter { ($0.tier ?? "keep") == "caution" }
+          let keepRows = w.rows.filter { ($0.tier ?? "keep") == "keep" }
+          let safeBytes = safeRows.reduce(Int64(0)) { $0 + max(0, $1.size) }
+          HStack(spacing: 8) {
+            ForEach(
+              [
+                ("all", L("全部 (\(w.rows.count))", "All (\(w.rows.count))"), Color.secondary),
+                ("safe", L("建议可清 (\(safeRows.count))", "Safe (\(safeRows.count))"), sea),
+                ("caution", L("按需清理 (\(cautionRows.count))", "Caution (\(cautionRows.count))"), Color.orange),
+                ("keep", L("建议保留 (\(keepRows.count))", "Keep (\(keepRows.count))"), Color.blue),
+              ],
+              id: \.0
+            ) { key, title, tint in
+              let active = w.cacheTierFilter == key
+              Button {
+                w.cacheTierFilter = key
+              } label: {
+                Text(title).font(.caption.weight(active ? .semibold : .regular))
+                  .padding(.horizontal, 10).padding(.vertical, 5)
+                  .foregroundStyle(active ? .white : tint)
+                  .background(
+                    active ? tint : tint.opacity(0.11),
+                    in: Capsule())
+              }.buttonStyle(.plain)
+            }
+            Spacer()
+            if !safeRows.isEmpty {
+              Text(
+                L("建议可清合计 ", "Safe total ") + bytes(safeBytes)
+              ).font(.caption.weight(.medium)).foregroundStyle(sea).monospacedDigit()
+            }
+          }
+        }
         let results = visibleRows
+        let dupGuides = duplicateGuidanceMap
         if results.isEmpty {
-          Text(L("没有匹配此 Agent 写入记录的重复组。", "No matching recorded writes for this agent."))
+          Text(
+            w.mode == 6
+              ? L("当前分级下暂无过程缓存。", "No caches in this tier.")
+              : L("没有匹配此 Agent 写入记录的重复组。", "No matching recorded writes for this agent."))
         }
         ScrollView {
           LazyVStack(spacing: 8) {
             ForEach(results) { r in
+              let cacheGuide = w.mode == 6 ? DeletionAdvice.forResultFile(r) : nil
+              let dupGuide = canReviewGroup && r.group > 0 ? dupGuides[r.path] : nil
               HStack(spacing: 12) {
                 if r.group > 0 { Badge(text: "#\(r.group)", color: sea) }
                 if w.mode == 2 || w.mode == 4 { SweepThumb(path: r.path) }
-                VStack(alignment: .leading, spacing: 5) {
-                  Text(URL(fileURLWithPath: r.path).lastPathComponent).font(.headline).lineLimit(1)
-                    .truncationMode(.middle)
-                  Text(r.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                  HStack(spacing: 6) {
+                    Text(URL(fileURLWithPath: r.path).lastPathComponent).font(.headline).lineLimit(1)
+                      .truncationMode(.middle)
+                    if let g = cacheGuide {
+                      Badge(text: g.tier.label, color: g.tier.color)
+                    } else if let dg = dupGuide {
+                      Badge(text: dg.badge, color: dg.tier.color)
+                    }
+                  }
+                  if let g = cacheGuide, !g.reason.isEmpty {
+                    Text(g.reason).font(.caption).foregroundStyle(.secondary)
+                      .lineLimit(1).truncationMode(.tail).help(g.reason)
+                  } else if let dg = dupGuide {
+                    Text(dg.reason).font(.caption).foregroundStyle(.secondary)
+                      .lineLimit(1).truncationMode(.tail).help(dg.reason)
+                  }
+                  Text(r.path).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                     .truncationMode(.middle).help(r.path)
                 }
                 Spacer()

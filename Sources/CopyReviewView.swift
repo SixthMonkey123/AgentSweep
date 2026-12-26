@@ -75,9 +75,11 @@ struct CopyReviewView: View {
         .background(sea.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
       }
       ScrollView {
+        let localGuide = group.localGuidance
         LazyVStack(spacing: 7) {
           ForEach(group.entries.filter { !checking || selection.contains($0.id) }) { e in
             let item = inspection?.items.first(where: { $0.path == e.path })
+            let dg = localGuide[e.path]
             HStack(alignment: .top) {
               if !checking {
                 Toggle(
@@ -104,10 +106,17 @@ struct CopyReviewView: View {
                   }
                   if e.copyName { Text(L("疑似副本名", "Copy-like name")) }
                   if !e.writers.isEmpty { Text(e.writers.joined(separator: ", ")) }
+                  if !checking, let dg {
+                    Badge(text: dg.badge, color: dg.tier.color)
+                  }
                   if !checking && advice?.keep == e.id {
-                    Badge(text: L("建议保留", "Suggested keeper"), color: sea)
+                    Badge(text: L("AI 建议保留", "AI keeper"), color: sea)
                   }
                 }.font(.caption)
+                if !checking, let dg {
+                  Text(dg.reason).font(.caption2).foregroundStyle(dg.tier.color)
+                    .lineLimit(1).truncationMode(.tail)
+                }
                 Text(verbatim: e.path).textSelection(.enabled).fixedSize(
                   horizontal: false, vertical: true)
                 if !checking, let item, (!item.entries.isEmpty || !item.text_preview.isEmpty) {
