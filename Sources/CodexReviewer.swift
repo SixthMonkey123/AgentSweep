@@ -48,11 +48,15 @@ struct CodexReviewer {
     (allow process-exec (literal (param "CLI")))
     """
 
-  func ask(_ prompt: String) async throws -> String {
-    try await Task.detached(priority: .userInitiated) { try run(prompt) }.value
+  func ask(_ prompt: String, schemaOverride: [String: Any]? = nil) async throws -> String {
+    try await Task.detached(priority: .userInitiated) {
+      try run(prompt, schemaOverride: schemaOverride)
+    }.value
   }
 
-  func run(_ prompt: String, timeout: TimeInterval = 90) throws -> String {
+  func run(
+    _ prompt: String, schemaOverride: [String: Any]? = nil, timeout: TimeInterval = 90
+  ) throws -> String {
     let fm = FileManager.default
     guard !prompt.isEmpty, prompt.utf8.count <= Self.limit else { throw Failure.tooLarge }
     let codex = home.appendingPathComponent(".codex")
@@ -62,8 +66,9 @@ struct CodexReviewer {
       let config = try JSONSerialization.jsonObject(with: Data(contentsOf: policy))
         as? [String: Any],
       var args = config["arguments"] as? [String], args.popLast() == "-",
-      let schema = config["schema"] as? [String: Any]
+      let defaultSchema = config["schema"] as? [String: Any]
     else { throw Failure.unavailable }
+    let schema = schemaOverride ?? defaultSchema
     var path = Array(
       fm.temporaryDirectory.appendingPathComponent("AgentSweep.XXXXXX").path.utf8CString)
     guard mkdtemp(&path) != nil else { throw Failure.failed }
@@ -117,8 +122,9 @@ struct CodexReviewer {
     let values = try answer.resourceValues(forKeys: [
       .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
     ])
+    let maxAnswerBytes = schemaOverride == nil ? 8192 : 65536
     guard values.isRegularFile == true, values.isSymbolicLink == false,
-      let size = values.fileSize, (1..<8192).contains(size)
+      let size = values.fileSize, (1..<maxAnswerBytes).contains(size)
     else { throw Failure.invalid }
     return try String(contentsOf: answer, encoding: .utf8)
   }

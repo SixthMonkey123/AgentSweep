@@ -93,6 +93,7 @@ final class Workspace: ObservableObject {
   @Published var staleDays = 30
   @Published var staleMinMB = 10
   @Published var selectedPaths = Set<String>()
+  @Published var aiVerdicts = [String: AIVerdict]()
   var scanRoots: [String] { folders.isEmpty ? [home] : folders }
   var scopeLabel: String {
     if folders.isEmpty { return L("默认全盘", "Full disk") }
@@ -115,6 +116,7 @@ final class Workspace: ObservableObject {
     var query: String
     var rows: [ResultFile]
     var info: String
+    var aiVerdicts: [String: AIVerdict] = [:]
   }
   var modeCache = [Int: ModeSnapshot]()
   var onWorkspaceDirs: (([String]) -> Void)?
@@ -228,19 +230,23 @@ final class Workspace: ObservableObject {
     search()
   }
   func saveCurrentMode() {
-    modeCache[mode] = ModeSnapshot(folders: folders, query: query, rows: rows, info: info)
+    modeCache[mode] = ModeSnapshot(
+      folders: folders, query: query, rows: rows, info: info, aiVerdicts: aiVerdicts)
   }
   func switchMode(_ newMode: Int) {
     guard newMode != mode else { return }
-    modeCache[mode] = ModeSnapshot(folders: folders, query: query, rows: rows, info: info)
+    modeCache[mode] = ModeSnapshot(
+      folders: folders, query: query, rows: rows, info: info, aiVerdicts: aiVerdicts)
     selectedPaths.removeAll()
     mode = newMode
     if let snap = modeCache[newMode], snap.folders == folders && snap.query == query {
       rows = snap.rows
       info = snap.info
+      aiVerdicts = snap.aiVerdicts
     } else {
       rows = []
       info = ""
+      aiVerdicts = [:]
     }
   }
   func openStaleSearch(days: Int) {
@@ -270,6 +276,7 @@ final class Workspace: ObservableObject {
     scanning = true
     rows = []
     selectedPaths.removeAll()
+    aiVerdicts = [:]
     info = L("正在扫描 \(scopeDesc)…", "Scanning \(scopeDesc)…")
     job = call(["scan", String(activeMode), activeQuery, arg4, arg5] + rootsToScan) { r in
       if activeMode == 8, let rawRows = r.rows, !rawRows.isEmpty {
@@ -324,7 +331,8 @@ final class Workspace: ObservableObject {
       self.info = msg
     }
     self.modeCache[activeMode] = ModeSnapshot(
-      folders: activeFolders, query: activeQuery, rows: self.rows, info: self.info)
+      folders: activeFolders, query: activeQuery, rows: self.rows, info: self.info,
+      aiVerdicts: self.aiVerdicts)
   }
 }
 struct WorkspaceView: View {

@@ -125,6 +125,33 @@ import Foundation
     precondition(simGuide[v1.path]?.isKeeper == false && simGuide[v1.path]?.tier == .caution)
     let ws = Workspace()
     precondition(ws.folders.isEmpty && ws.scanRoots == [home])
-    print("PASS similar-duplicate review, package-content prompt, local guidance, default full-disk scope, and non-exact move retaining one")
+    // Test universal Agent reverse-call payload, markdown parsing, request_id validation & handoff file callback
+    let batchReq = BatchJudgeRequest(
+      mode: 8, modeLabel: "长期未用", rows: simRows, enabledAgents: ["Codex"], requestID: "req12345")
+    let payloadData = batchReq.buildPayloadJSON(inspection: insp)
+    precondition(String(decoding: payloadData, as: UTF8.self).contains("req12345"))
+    let fencedReply = """
+      ```json
+      {"request_id":"req12345","summary":"保留终稿，删除旧草稿","items":[{"id":1,"action":"delete","reason":"旧版草稿"},{"id":2,"action":"keep","reason":"终稿最完整"}]}
+      ```
+      """
+    let parsed = batchReq.parseVerdicts(fencedReply, agentName: "Antigravity", requireMatchingRequestID: true)!
+    precondition(parsed.summary == "保留终稿，删除旧草稿")
+    precondition(parsed.verdicts[v1.path]?.action == .delete && parsed.verdicts[v2.path]?.action == .keep)
+    let staleReply = """
+      {"request_id":"old00000","summary":"stale","items":[{"id":1,"action":"delete","reason":"bad"}]}
+      """
+    precondition(batchReq.parseVerdicts(staleReply, agentName: "X", requireMatchingRequestID: true) == nil)
+    let badIDReply = """
+      {"request_id":"req12345","summary":"bad","items":[{"id":99,"action":"delete","reason":"out of range"}]}
+      """
+    precondition(batchReq.parseVerdicts(badIDReply, agentName: "X", requireMatchingRequestID: false) == nil)
+    let handoffTmp = base.appendingPathComponent("handoff-test")
+    let files = try batchReq.writeHandoffFiles(inspection: insp, includeContent: true, baseDir: handoffTmp)
+    precondition(fm.fileExists(atPath: files.payloadURL.path) && fm.fileExists(atPath: files.promptURL.path))
+    try Data(fencedReply.utf8).write(to: files.verdictURL)
+    let fromDisk = try String(contentsOf: files.verdictURL, encoding: .utf8)
+    precondition(batchReq.parseVerdicts(fromDisk, agentName: "WorkBuddy", requireMatchingRequestID: true)?.verdicts.count == 2)
+    print("PASS similar-duplicate review, package-content prompt, local guidance, default full-disk scope, batch Agent reverse-call, and non-exact move retaining one")
   }
 }

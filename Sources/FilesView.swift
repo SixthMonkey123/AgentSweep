@@ -25,6 +25,7 @@ struct FilesView: View {
   @ObservedObject var w: Workspace
   @State private var review: CopyReview?
   @State private var search: CopyReview.Search?
+  @State private var judgeRequest: BatchJudgeRequest?
 
   var modeOrder: [Int] {
     var base = [0, 1, 7, 2, 3, 4, 6, 8]
@@ -55,6 +56,7 @@ struct FilesView: View {
     w.folders = newFolders
     w.rows = []
     w.selectedPaths.removeAll()
+    w.aiVerdicts = [:]
     w.info = ""
     w.modeCache.removeAll()
   }
@@ -410,12 +412,47 @@ struct FilesView: View {
                 w.selectedPaths = Set(recPaths)
               }.controlSize(.small)
             }
+            if results.contains(where: { w.aiVerdicts[$0.path]?.action == .delete }) {
+              Button(L("选「AI 建议可删」", "Select AI Deletable")) {
+                var picked = Set<String>()
+                let candidates = results.filter { w.aiVerdicts[$0.path]?.action == .delete }
+                if canReviewGroup {
+                  let allByGroup = Dictionary(grouping: w.rows.filter { $0.group > 0 }, by: \.group)
+                  var keptPerGroup = [Int: Int]()
+                  for r in candidates {
+                    if r.group > 0, let total = allByGroup[r.group]?.count {
+                      let used = keptPerGroup[r.group, default: 0]
+                      if used >= total - 1 { continue }
+                      keptPerGroup[r.group] = used + 1
+                    }
+                    picked.insert(r.path)
+                  }
+                } else {
+                  picked = Set(candidates.map(\.path))
+                }
+                w.selectedPaths = picked
+              }.controlSize(.small).tint(sea)
+            }
             if !selected.isEmpty {
               Text(
                 L("已选 \(selected.count) 项 · \(bytes(selectedBytes))", "\(selected.count) selected · \(bytes(selectedBytes))")
               ).font(.caption.weight(.medium)).foregroundStyle(sea).monospacedDigit()
             }
             Spacer()
+            Button {
+              let batch = selected.isEmpty ? Array(results.prefix(20)) : Array(selected.prefix(30))
+              judgeRequest = BatchJudgeRequest(
+                mode: w.mode,
+                modeLabel: labels[w.mode] ?? "",
+                rows: batch,
+                enabledAgents: w.enabled)
+            } label: {
+              Label(
+                selected.isEmpty
+                  ? L("交给 Agent 判断…", "Ask Agent…")
+                  : L("交给 Agent 判断 (\(min(selected.count, 30)))…", "Ask Agent (\(min(selected.count, 30)))…"),
+                systemImage: "sparkles")
+            }.controlSize(.small).buttonStyle(.borderedProminent).tint(sea)
             if canReviewGroup {
               Button(L("复核所选…", "Review…")) {
                 if let first = selected.first(where: { $0.group > 0 }) {
@@ -457,6 +494,7 @@ struct FilesView: View {
             ForEach(results) { r in
               let cacheGuide = (w.mode == 6 || w.mode == 8) ? DeletionAdvice.forResultFile(r) : nil
               let dupGuide = canReviewGroup && r.group > 0 ? dupGuides[r.path] : nil
+              let aiGuide = w.aiVerdicts[r.path]
               let isSelected = w.selectedPaths.contains(r.path)
               HStack(spacing: 12) {
                 Toggle(
@@ -474,13 +512,23 @@ struct FilesView: View {
                   HStack(spacing: 6) {
                     Text(URL(fileURLWithPath: r.path).lastPathComponent).font(.headline).lineLimit(1)
                       .truncationMode(.middle)
-                    if let g = cacheGuide {
+                    if let ai = aiGuide {
+                      Badge(text: "\(ai.agent) · \(ai.action.label)", color: ai.action.color)
+                    } else if let g = cacheGuide {
                       Badge(text: g.tier.label, color: g.tier.color)
+                        .help(L("本地规则初筛，可点「交给 Agent 判断…」调用大模型深度分析", "Local rule hint. Use Ask Agent for deep review."))
                     } else if let dg = dupGuide {
                       Badge(text: dg.badge, color: dg.tier.color)
+                        .help(L("本地规则初筛，可点「交给 Agent 判断…」调用大模型深度分析", "Local rule hint. Use Ask Agent for deep review."))
                     }
                   }
-                  if let g = cacheGuide, !g.reason.isEmpty {
+                  if let ai = aiGuide {
+                    HStack(spacing: 4) {
+                      Image(systemName: "sparkles").font(.caption2).foregroundStyle(ai.action.color)
+                      Text(ai.reason).font(.caption).foregroundStyle(ai.action.color)
+                        .lineLimit(1).truncationMode(.tail).help(ai.reason)
+                    }
+                  } else if let g = cacheGuide, !g.reason.isEmpty {
                     Text(g.reason).font(.caption).foregroundStyle(.secondary)
                       .lineLimit(1).truncationMode(.tail).help(g.reason)
                   } else if let dg = dupGuide {
@@ -537,6 +585,35 @@ struct FilesView: View {
         review = CopyReview(
           rows: w.rows.filter { $0.group == number }, enabled: w.enabled,
           tasks: w.tasks, exactBytes: w.mode == 1)
+      }
+    }
+    .sheet(item: $judgeRequest) { req in
+      AgentJudgeView(request: req) { newVerdicts, selectDeletable in
+        for (k, v) in newVerdicts { w.aiVerdicts[k] = v }
+        if selectDeletable {
+          var picked = Set<String>()
+          let deleteRows = req.rows.filter { newVerdicts[$0.path]?.action == .delete }
+          if canReviewGroup {
+            let allByGroup = Dictionary(grouping: w.rows.filter { $0.group > 0 }, by: \.group)
+            var countByGroup = [Int: Int]()
+            for r in deleteRows {
+              if r.group > 0, let total = allByGroup[r.group]?.count {
+                let used = countByGroup[r.group, default: 0]
+                if used >= total - 1 { continue }
+                countByGroup[r.group] = used + 1
+              }
+              picked.insert(r.path)
+            }
+          } else {
+            picked = Set(deleteRows.map(\.path))
+          }
+          w.selectedPaths = picked
+        }
+        w.saveCurrentMode()
+        let agentName = newVerdicts.values.first?.agent ?? "Agent"
+        w.info = L(
+          "已应用 \(agentName) 的深度判断（\(newVerdicts.count) 项）。",
+          "Applied \(agentName) review (\(newVerdicts.count) items).")
       }
     }
     .sheet(item: $review) { group in

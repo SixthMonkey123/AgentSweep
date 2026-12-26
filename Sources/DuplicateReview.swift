@@ -373,14 +373,15 @@ final class LocalReviewer: NSObject, URLSessionTaskDelegate {
         && match($0.name, #"^[a-zA-Z0-9._:/-]{1,120}$"#)
     }.map(\.name)
   }
-  static func ask(_ model: String, _ prompt: String) async throws -> String {
+  static func ask(_ model: String, _ prompt: String, numPredict: Int = 256) async throws -> String {
     guard try await models().contains(model) else { throw URLError(.resourceUnavailable) }
     struct Answer: Decodable { let response: String }
     let data = try await call(
       "generate",
       [
         "model": model, "prompt": prompt, "stream": false,
-        "think": false, "format": "json", "options": ["temperature": 0, "num_predict": 256],
+        "think": false, "format": "json",
+        "options": ["temperature": 0, "num_predict": numPredict],
       ])
     return try JSONDecoder().decode(Answer.self, from: data).response
   }

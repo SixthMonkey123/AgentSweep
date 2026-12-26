@@ -66,6 +66,7 @@ struct Prefs: Codable {
   var total = 10, growth = 5, low = 50, interval = 10
   var staleDays: Int?
   var staleLimitGB: Int?
+  var customAgentCommand: String?
   var discovery = true
   var snooze = [String: Date]()
   var effectiveStaleDays: Int { staleDays ?? 30 }
