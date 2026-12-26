@@ -177,6 +177,17 @@ import Foundation
       tierFilter: "safe", categoryFilter: "doc", extFilter: "pdf",
       aiVerdicts: aiOverride, dupGuides: [:])
     precondition(filteredAI.map(\.path) == ["/f/report.pdf"])
-    print("PASS similar-duplicate review, package-content prompt, local guidance, default full-disk scope, batch Agent reverse-call, composable FileFilter, and non-exact move retaining one")
+    // Test surgical WorkBuddy deletion advice & AI prompt guidelines
+    let projectsAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/projects", title: "projects", kind: .watch))
+    precondition(projectsAdvice.tier == .keep && projectsAdvice.reason.contains("切勿整目录删"))
+    let wsAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/workspace", title: "workspace", kind: .watch))
+    precondition(wsAdvice.tier == .caution && wsAdvice.reason.contains("modify_backup_v2"))
+    let backupAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/editor-sdk-backup", title: "backup", kind: .watch))
+    precondition(backupAdvice.tier == .safe)
+    let promptText = batchReq.buildPrompt(inspection: insp, includeContent: false, includeFileCallback: false)
+    precondition(promptText.contains("modify_backup_v2") && promptText.contains("MEMORY.md"))
+    precondition(FilesView.protectedParentReason(home + "/.workbuddy/projects") != nil)
+    precondition(FilesView.protectedParentReason(home + "/Library/Containers/com.tencent.xinWeChat") != nil)
+    print("PASS similar-duplicate review, package-content prompt, local guidance, default full-disk scope, batch Agent reverse-call, composable FileFilter, surgical WorkBuddy guardrails, and non-exact move retaining one")
   }
 }

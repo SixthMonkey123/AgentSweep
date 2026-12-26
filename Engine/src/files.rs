@@ -334,6 +334,11 @@ const PROCESS_CACHE_DIRS: &[&str] = &[
     "worktrees",
     "editor-sdk-backup",
     "knowledge-upload-tmp",
+    "modify_backup_v2",
+    "CacheStorage",
+    "Code Cache",
+    "GPUCache",
+    "update_download",
 ];
 
 fn is_process_cache_dir(path: &Path) -> bool {
@@ -344,10 +349,14 @@ fn is_process_cache_dir(path: &Path) -> bool {
     if PROCESS_CACHE_DIRS.contains(&name.as_str()) {
         return true;
     }
-    if name == "cache" {
+    if name == "cache" || name == "Cache" {
         if let Some(parent) = path.parent().and_then(|p| p.file_name()) {
             let p_str = parent.to_string_lossy();
-            if p_str == ".next" || p_str == "node_modules" {
+            if p_str == ".next"
+                || p_str == "node_modules"
+                || p_str == "Default"
+                || p_str.starts_with("Profile ")
+            {
                 return true;
             }
         }
@@ -402,6 +411,31 @@ fn classify_process_cache(path: &Path, is_dir: bool) -> (&'static str, &'static 
         .and_then(|p| p.file_name())
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
+    if name == "modify_backup_v2" {
+        return (
+            "safe",
+            "编辑器每步修改的撤销快照，清理仅移除历史回退点，不丢失对话记录、长期记忆与已保存正式稿",
+        );
+    }
+    if name == "CacheStorage"
+        || name == "Code Cache"
+        || name == "GPUCache"
+        || (name == "Cache" && (parent_name == "Default" || parent_name.starts_with("Profile ")))
+    {
+        return (
+            "safe",
+            "内置浏览器纯静态缓存，清理后保留全部登录 Cookie 与历史数据，无需重新扫码",
+        );
+    }
+    if name == "editor-sdk-backup" {
+        return (
+            "safe",
+            "编辑器临时备份缓存，退出应用后可安全清理，不影响对话记录、长期记忆与正式文稿",
+        );
+    }
+    if name == "update_download" {
+        return ("safe", "应用历史更新包，可安全移入废纸篓");
+    }
     if matches!(
         name.as_str(),
         ".vite"
@@ -426,14 +460,7 @@ fn classify_process_cache(path: &Path, is_dir: bool) -> (&'static str, &'static 
     }
     if matches!(
         name.as_str(),
-        ".build"
-            | "target"
-            | "tmp"
-            | ".tmp"
-            | "scratch"
-            | "worktrees"
-            | "editor-sdk-backup"
-            | "knowledge-upload-tmp"
+        ".build" | "target" | "tmp" | ".tmp" | "scratch" | "worktrees" | "knowledge-upload-tmp"
     ) {
         return (
             "caution",
@@ -1499,6 +1526,64 @@ fn classify_stale_file(path: &Path, age_days: u64) -> (&'static str, String, &'s
         .extension()
         .map(|s| s.to_string_lossy().to_lowercase())
         .unwrap_or_default();
+    let is_protected_core = [
+        "/memory/",
+        "/memory.md",
+        "/identity.md",
+        "/soul.md",
+        "/user.md",
+        "/auth/",
+        "/security/",
+        "/skills/",
+        "/workbuddy.db",
+        "/cookies",
+        "/local storage/",
+        "/indexeddb/",
+        "/opinion-monitor/data/",
+        "/xhs-monitor/data/",
+        "/containers/com.tencent.xinwechat/",
+    ]
+    .iter()
+    .any(|pat| lower.contains(pat));
+    if is_protected_core {
+        return (
+            "keep",
+            format!("已 {age_days} 天未打开 · 核心记忆/登录态/数据库"),
+            "核心记忆、账号登录态、业务数据或微信文件，切勿删除",
+        );
+    }
+    let is_surgical_safe = [
+        "/modify_backup_v2/",
+        "/service worker/cachestorage/",
+        "/code cache/",
+        "/gpucache/",
+        "/default/cache/",
+        "/editor-sdk-backup/",
+    ]
+    .iter()
+    .any(|pat| lower.contains(pat));
+    if is_surgical_safe {
+        return (
+            "safe",
+            format!("已 {age_days} 天未打开 · 撤销快照/浏览器纯缓存"),
+            "撤销快照或浏览器纯缓存，清理不丢对话、长期记忆与登录态",
+        );
+    }
+    let is_chat_transcript = [
+        "/.workbuddy/projects/",
+        "/.workbuddy-ai/projects/",
+        "/.codex/sessions/",
+        "/.dsh/sessions/",
+    ]
+    .iter()
+    .any(|pat| lower.contains(pat));
+    if is_chat_transcript {
+        return (
+            "caution",
+            format!("已 {age_days} 天未打开 · 历史对话记录"),
+            "历史对话逐字记录：删除仅移除该任务聊天过程，不影响长期记忆 MEMORY.md；请按需点进子目录清理",
+        );
+    }
     let is_safe_path = [
         "/library/caches/",
         "/.cache/",
@@ -2175,5 +2260,67 @@ mod tests {
         extract_home_paths_from_bytes(sample, "/Users/tester/", &mut extracted);
         assert!(extracted.contains(Path::new("/Users/tester/Docs/My Report.pdf")));
         assert!(extracted.contains(Path::new("/Users/tester/Slides/Q4 Deck.pptx")));
+    }
+
+    #[test]
+    fn surgical_workbuddy_and_browser_cache_rules() {
+        let root = temp_dir("surgical");
+        fs::create_dir_all(root.join("sessions/abc/modify_backup_v2")).unwrap();
+        fs::write(root.join("sessions/abc/modify_backup_v2/snap.pptx"), vec![1u8; 512]).unwrap();
+        fs::create_dir_all(root.join("xhs-profile/Default/Cache/Cache_Data")).unwrap();
+        fs::write(root.join("xhs-profile/Default/Cache/Cache_Data/f_001"), vec![2u8; 512]).unwrap();
+        fs::create_dir_all(root.join("xhs-profile/Default/Service Worker/CacheStorage")).unwrap();
+        fs::write(
+            root.join("xhs-profile/Default/Service Worker/CacheStorage/entry"),
+            vec![3u8; 512],
+        )
+        .unwrap();
+        fs::write(root.join("xhs-profile/Default/Cookies"), b"keep-me").unwrap();
+        fs::write(root.join("MEMORY.md"), b"keep-memory").unwrap();
+
+        let args = vec![
+            "core".into(),
+            "scan".into(),
+            "6".into(),
+            "".into(),
+            "0".into(),
+            "0".into(),
+            root.to_string_lossy().to_string(),
+        ];
+        let v = scan(&args).unwrap();
+        let rows = v["rows"].as_array().unwrap();
+        let find = |suffix: &str| {
+            rows.iter()
+                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+        };
+        assert_eq!(find("modify_backup_v2").unwrap()["tier"].as_str(), Some("safe"));
+        assert_eq!(find("Default/Cache").unwrap()["tier"].as_str(), Some("safe"));
+        assert_eq!(find("CacheStorage").unwrap()["tier"].as_str(), Some("safe"));
+        assert!(find("Cookies").is_none());
+        assert!(find("MEMORY.md").is_none());
+
+        assert_eq!(
+            classify_stale_file(Path::new("/Users/u/.workbuddy/MEMORY.md"), 60).0,
+            "keep"
+        );
+        assert_eq!(
+            classify_stale_file(Path::new("/Users/u/.workbuddy/workbuddy.db"), 60).0,
+            "keep"
+        );
+        assert_eq!(
+            classify_stale_file(
+                Path::new("/Users/u/.workbuddy/workspace/sessions/1/modify_backup_v2/a.pptx"),
+                60
+            )
+            .0,
+            "safe"
+        );
+        let (chat_tier, _, chat_advice) = classify_stale_file(
+            Path::new("/Users/u/.workbuddy/projects/demo/chat.jsonl"),
+            60,
+        );
+        assert_eq!(chat_tier, "caution");
+        assert!(chat_advice.contains("MEMORY.md"));
+        let _ = fs::remove_dir_all(root);
     }
 }

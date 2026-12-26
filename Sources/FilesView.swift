@@ -120,8 +120,33 @@ struct FilesView: View {
   }
   var canReviewGroup: Bool { w.mode == 1 || w.mode == 7 || w.mode == 3 }
 
+  static func protectedParentReason(_ path: String) -> String? {
+    let normalized = url(path).standardizedFileURL.path
+    let rules: [String: String] = [
+      home + "/.workbuddy": L("这是 WorkBuddy 顶层主目录（含记忆、数据库、登录态与运行本体）。请点进只清理 modify_backup_v2、editor-sdk-backup 或旧日志。", "WorkBuddy root folder (contains memory, DB, auth & runtime). Open and clean only inner caches."),
+      home + "/.workbuddy-ai": L("这是 WorkBuddy AI 顶层主目录（含记忆、数据库、登录态与运行本体）。请点进只清理 modify_backup_v2 或旧日志。", "WorkBuddy AI root folder. Open and clean only inner caches."),
+      home + "/.workbuddy/projects": L("这是 WorkBuddy 历史对话总目录，整删会清空所有对话记录。请打开文件夹，只删不需要的旧日期子目录。", "Contains all WorkBuddy chat transcripts. Open and remove only obsolete subdirs."),
+      home + "/.workbuddy-ai/projects": L("这是 WorkBuddy AI 历史对话总目录，整删会清空所有对话记录。请打开文件夹，只删不需要的旧日期子目录。", "Contains all WorkBuddy AI chat transcripts. Open and remove only obsolete subdirs."),
+      home + "/.workbuddy/workspace": L("这是 WorkBuddy 过程工作区父目录。请打开进 sessions/，只删各会话内的 modify_backup_v2 撤销快照。", "WorkBuddy workspace parent. Open sessions/ and delete only modify_backup_v2."),
+      home + "/.workbuddy-ai/workspace": L("这是 WorkBuddy AI 过程工作区父目录。请打开进 sessions/，只删各会话内的 modify_backup_v2 撤销快照。", "WorkBuddy AI workspace parent. Open sessions/ and delete only modify_backup_v2."),
+      home + "/WorkBuddy": L("这是 WorkBuddy 历史任务总目录（含活跃舆情监测脚本与数据）。切勿整目录删，请点进挑旧日期目录或浏览器 Cache 清理。", "WorkBuddy tasks root (contains active monitor data). Open and remove only old subdirs or Cache."),
+      home + "/WorkBuddy AI": L("这是 WorkBuddy AI 历史任务总目录。切勿整目录删，请点进挑废弃旧日期目录清理。", "WorkBuddy AI tasks root. Open and remove only obsolete subdirs."),
+      home + "/.codex": L("这是 Codex 顶层主目录（含配置、登录与历史记录）。请点进只清理旧缓存或 worktrees。", "Codex root folder. Open and clean only inner caches."),
+      home + "/.codex/sessions": L("这是 Codex 历史对话总目录。请打开按需删除旧日期会话，勿整目录删。", "Codex sessions root. Open and remove only old sessions."),
+      home + "/Library/Application Support/LarkShell": L("这是飞书本地账号与数据目录，整删会导致数据异常。请在飞书设置内清缓存或只清 ~/Library/Caches/LarkShell。", "Feishu data root. Clear caches via Feishu settings or ~/Library/Caches/LarkShell."),
+      home + "/Library/Containers/com.tencent.xinWeChat": L("这是微信聊天记录与 PDF 报告存储目录，已受保护禁止整目录删除。", "WeChat messages & PDFs container; protected from deletion."),
+      home + "/.workbuddy/MEMORY.md": L("这是 WorkBuddy 长期记忆文件，已受保护禁止删除。", "WorkBuddy long-term memory file; protected."),
+      home + "/.workbuddy/workbuddy.db": L("这是 WorkBuddy 核心索引数据库，已受保护禁止删除。", "WorkBuddy core database; protected."),
+    ]
+    return rules[normalized]
+  }
+
   func trashItem(_ row: ResultFile) {
     let p = row.path
+    if let reason = FilesView.protectedParentReason(p) {
+      ask(L("已拦截：核心父目录保护", "Protected parent folder"), "\(p)\n\n" + reason)
+      return
+    }
     guard safePath(p) else {
       w.info = L("路径无效或为符号链接，已跳过。", "Invalid path or symlink. Skipped.")
       return
@@ -148,6 +173,12 @@ struct FilesView: View {
 
   func batchTrashItems(_ items: [ResultFile]) {
     guard !items.isEmpty else { return }
+    for r in items {
+      if let reason = FilesView.protectedParentReason(r.path) {
+        ask(L("已拦截：包含核心保护路径", "Protected path in selection"), "\(r.path)\n\n" + reason)
+        return
+      }
+    }
     if canReviewGroup {
       let allByGroup = Dictionary(grouping: w.rows.filter { $0.group > 0 }, by: \.group)
       let selByGroup = Dictionary(grouping: items.filter { $0.group > 0 }, by: \.group)

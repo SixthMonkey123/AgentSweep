@@ -169,8 +169,8 @@ struct BatchJudgeRequest: Identifiable {
         "You are a macOS disk cleanup reviewer. Deeply evaluate these \(rows.count) items (mode: \(modeLabel)) and classify each as delete, review, or keep."))
     lines.append(
       L(
-        "判断原则：\n1. 纯缓存、旧安装包（.dmg/.zip/.pkg）、构建临时目录、冗余副本优先标为 delete；\n2. 重复组（group>0）每组至少保留 1 份主版本（keep）；\n3. 含用户正式报告/PPT/PDF/活跃数据库/登录态/正在使用项目的目录或不确定项，标为 keep 或 review；\n4. 不要自己执行删除，也不要信任本地初筛标签，请结合路径语义、命名与摘要独立思考。",
-        "Guidelines: mark pure caches/old installers/redundant copies as delete; keep at least 1 item per duplicate group; mark valuable docs/active DBs/auth/uncertain items as keep or review. Do NOT delete anything directly."))
+        "判断原则：\n1. 纯缓存、撤销快照（modify_backup_v2）、浏览器纯静态缓存（Cache / Code Cache / Service Worker/CacheStorage）、editor-sdk-backup、旧安装包（.dmg/.zip/.pkg）、构建临时目录、冗余副本优先标为 delete（不丢对话、记忆与登录态）；\n2. 历史对话记录（projects/*.jsonl、sessions/）删后会失去对应任务聊天过程但保留长期记忆 MEMORY.md，建议标为 review 并说明影响；\n3. 重复组（group>0）每组至少保留 1 份主版本（keep）；\n4. 核心记忆/数据库/登录态（MEMORY.md、memory/、workbuddy.db、auth/、Cookies、Local Storage、IndexedDB、活跃监测 data/）、微信 Containers/com.tencent.xinWeChat 以及顶层父目录（projects、workspace、~/WorkBuddy）必须标为 keep，严禁整目录删除；\n5. 不要自己执行删除，也不要信任本地初筛标签，请结合路径语义、命名与摘要独立思考。",
+        "Guidelines: mark pure caches, undo snapshots (modify_backup_v2), browser static caches (Cache/Code Cache/CacheStorage), editor-sdk-backup, old installers, and redundant copies as delete; mark chat transcripts (projects/*.jsonl, sessions/) as review (drops chat log but keeps MEMORY.md); keep at least 1 item per duplicate group; always keep core memory/DB/auth/Cookies/WeChat Containers and top-level parent folders (projects, workspace, ~/WorkBuddy). Do NOT delete anything directly."))
     if includeFileCallback {
       lines.append(
         L(

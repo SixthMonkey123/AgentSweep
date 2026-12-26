@@ -61,6 +61,41 @@ struct DeletionAdvice {
 
   static func forRoot(_ root: Root) -> DeletionAdvice {
     let last = url(root.path).lastPathComponent
+    if last == "projects" {
+      return DeletionAdvice(
+        tier: .keep,
+        reason: L(
+          "存放历史对话逐字记录（非长期记忆）。切勿整目录删！需瘦身请点进只删旧日期子目录",
+          "Chat transcripts (not long-term memory). Open folder and remove only old subdirs."))
+    }
+    if last == "workspace" {
+      return DeletionAdvice(
+        tier: .caution,
+        reason: L(
+          "含改稿撤销快照（modify_backup_v2）。切勿删外层目录，点进只清 modify_backup_v2，不丢对话和记忆",
+          "Contains undo snapshots (modify_backup_v2). Keep parent; clean only modify_backup_v2."))
+    }
+    if last == "WorkBuddy" || last == "WorkBuddy AI" {
+      return DeletionAdvice(
+        tier: .caution,
+        reason: L(
+          "含活跃任务成果、脚本与舆情配置。切勿整目录删！请点进只删废弃旧日期目录或浏览器 Cache",
+          "Contains active task outputs & profiles. Open folder and remove only obsolete subdirs."))
+    }
+    if last == "editor-sdk-backup" {
+      return DeletionAdvice(
+        tier: .safe,
+        reason: L(
+          "编辑器临时备份，退出应用后可安全清理，对话、长期记忆与正式文稿 0 影响",
+          "Temporary editor backups; safe to clean without affecting chats or memory."))
+    }
+    if ["sessions", "archived_sessions", "brain", "sidecar_data"].contains(last) {
+      return DeletionAdvice(
+        tier: .keep,
+        reason: L(
+          "含历史会话或上下文产物，删后将失去对应过程记录（长期记忆仍保留），请打开核对",
+          "Contains session history or context; open and inspect before deleting."))
+    }
     if root.kind == .slides || root.kind == .snapshots {
       return DeletionAdvice(
         tier: .caution,
