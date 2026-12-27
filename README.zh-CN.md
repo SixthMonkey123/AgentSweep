@@ -6,13 +6,13 @@
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
-## 0.5.0 本地构建
+## 0.5.0 · 深度清理
 
 进入「缓存监控 → 深度清理」，按需复核普通缓存、离线资源和超过 45 天的过程文件。Mac 需手动勾选确认，离线资源和工具输出各自单独确认，快照只读。Windows 只读复核。详见[恢复方法](docs/WORKSPACE.md)。
 
-**[最新开源版本 v0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-macOS-arm64.zip) · [Windows x64 预览版](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-Windows-x64.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/SHA256SUMS.txt)
+**[最新开源版本 v0.5.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.5.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-macOS-arm64.zip) · [Windows x64 预览版](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-Windows-x64.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/SHA256SUMS.txt)
 
-补齐 WorkBuddy 国内版、国际版和 Codex 内置浏览器的缓存统计。新增目录仅监控，不参与清理。修复了批量复核长文本时可能卡住的问题，并在重新打包时更新 macOS 校验值。
+相比 v0.4.1，缓存监控按应用标出 3 GB 和 5 GB 两档占用，并提示近 24 小时内增长达到 500 MB 的应用。Mac 统计硬链接时只计一次。超过阈值不会触发深度清理。
 
 ## 0.4.0 开源本地版更新亮点
 
@@ -60,7 +60,7 @@ open dist/AgentSweep.app
 
 默认每 10 分钟检查，目录活动会提前触发扫描。合计超过 10 GB、单应用一小时增长达到 5 GB 或剩余空间低于 50 GB 时提醒。提醒不会拦截写入。退出提醒依据应用进程状态，无法识别每次对话结束。
 
-- “监控目录占用”仅合计匹配的目录。WorkBuddy 和 Codex 的内置浏览器分区也会计入，新增路径只读监控。网页离线缓存（CacheStorage）可能包含离线资源。“符合清理规则”另行计算。
+- “监控目录占用”仅合计匹配的目录。WorkBuddy 和 Codex 的内置浏览器分区也会计入，常规自动清理不处理新增的浏览器分区。Mac 可在深度清理中复核指定预览分区的离线资源。“符合清理规则”另行计算。
 - 默认关闭自动清理。可对内置应用单独开启，仅处理符合条件的普通桌面缓存和旧日志。
 - PPT 素材按编辑会话和素材文件名清单分组，每组保护最近两份。不同文稿仍可能共享素材，确认正式文件已保存后再选择。
 - 快照另行保护最近两份。处理较早快照时，须另选内容完全相同的正式稿。不同版本会跳过。PPT 不自动清理。

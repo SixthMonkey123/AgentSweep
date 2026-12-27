@@ -1,8 +1,16 @@
-# 0.5.0 · 本地构建 / Local build
+# [0.5.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.5.0)
 
-新增深度清理复核、3 GB 和 5 GB 占用提示及 24 小时增长 500 MB 提示。Mac 修正硬链接重复计量。深度清理不会自动移走文件，Windows 仅供复核。
+相比 v0.4.1，缓存监控按应用标出 3 GB 和 5 GB 两档占用，并提示近 24 小时内增长达到 500 MB 的应用。Mac 统计硬链接时只计一次。超过阈值不会触发深度清理。
 
-Deep review adds local screening and usage signals. Mac counts hard links once. No automatic removal from this review. Windows remains read-only.
+- 新增「缓存监控 → 深度清理」。已知网页缓存不限时间，工具输出、旧日志、崩溃记录、旧扩展安装包及历史快照按 45 天筛选。长期未用筛选默认值由 30 天调至 45 天，保留已有设置。
+- Mac 默认不勾选，移入废纸篓前重新检查文件变化和占用。离线资源和旧工具输出各自单独确认，历史快照只读。批次内的 `restore.json` 记录原路径。
+- Windows 预览版支持只读复核与双击定位。修正了离线资源和编辑器备份的清理风险提示。
+
+Since v0.4.1, Storage flags apps at 3 GB and 5 GB and highlights growth of 500 MB within 24 hours. macOS counts hard-linked files once. These thresholds never trigger deep cleanup.
+
+- Deep review separates age-independent web caches from process files inactive for 45 days. Existing inactivity preferences are preserved.
+- Mac requires explicit selection, rechecks changes and file use, and records original paths in Trash. Offline resources and tool output require separate consent. Recovery snapshots are read-only.
+- Windows offers read-only review and double-click reveal. Offline resources and editor backups now carry clearer warnings.
 
 # [0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)
 

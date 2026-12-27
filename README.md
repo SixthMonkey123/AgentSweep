@@ -6,13 +6,13 @@
 
 AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
 
-## 0.5.0 · local build
+## 0.5.0 · Deep review
 
 Storage → Deep review separates rebuildable caches, offline data and 45-day-old process files. macOS requires selection and confirmation. Offline data and tool output have separate warnings. Recovery snapshots and Windows results are read-only. See [restoration](docs/WORKSPACE.md).
 
-**[Latest release v0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-macOS-arm64.zip) · [Windows x64 preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-Windows-x64.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/SHA256SUMS.txt)
+**[Latest release v0.5.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.5.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-macOS-arm64.zip) · [Windows x64 preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-Windows-x64.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/SHA256SUMS.txt)
 
-Storage monitoring now counts embedded browser caches in both WorkBuddy editions and Codex. Newly tracked folders are read-only. This patch also fixes stalled batch reviews with long inputs or replies and refreshes the macOS checksum on rebuild.
+Since v0.4.1, Storage flags apps at 3 GB and 5 GB and highlights growth of 500 MB within 24 hours. macOS counts hard-linked files once. These thresholds never trigger deep cleanup.
 
 ## What's new in 0.4.0 (Open-Source Local Edition)
 
@@ -20,7 +20,7 @@ The Mac app stays in the Dock and menu bar. Click to reopen on the active deskto
 
 - **Process cache detection & 3-tier guidance**: Detects per-Agent process caches, workspace caches, and arbitrary directories (`mode 6`), tagging entries as **Safe**, **Caution**, or **Keep** alongside surgical WorkBuddy/browser cache rules and **14 protected parent-folder/memory/database guardrails**.
 - **Default full-disk search with volume picker**: Scans `~` by default with smart exclusions (cloud drives, system paths, build dependencies) or switches to any mounted volume/folder.
-- **Stale unopened file alerts (`mode 8`)**: Tracks files untouched past a configurable threshold (default 30 days / 5 GB) while protecting files recently opened by macOS Spotlight or built-in Agent tools.
+- **Stale unopened file alerts (`mode 8`)**: Tracks files untouched past a configurable threshold (default 45 days) while protecting files recently opened by macOS Spotlight or built-in Agent tools.
 - **Multi-select parity & composable filtering**: Bulk review, Trash move (keeping at least one copy per duplicate group), path copy, and reveal in Finder, combined with filters for selected items, tier, file category, and extension.
 - **Universal Agent reverse-call deep judgment (BYOK)**: Export structured review bundles (`~/.agentsweep/handoff/latest-review.json`) to Codex / Claude / Gemini CLI, local Ollama, desktop Agents (manual handoff with auto-watch return), or a custom CLI — clearly distinguishing AI verdicts from local rules.
 - **Disk Management comparisons**: Exact copies, similar names/versions (`mode 7`), ZIP/Office text previews, similar images, and optional FFmpeg video comparison. [Roadmap](docs/ROADMAP.md) · [Setup and limits](docs/WORKSPACE.md).
@@ -56,7 +56,7 @@ On first migration, settings are backed up in ~/Library/Application Support/Agen
 
 The total includes monitored data that cannot be cleaned. Default alerts are 10 GB combined, 5 GB growth per agent in an hour, and less than 50 GB free (decimal GB). They do not impose a write quota. Checks run every ten minutes by default, with earlier rescans after activity. Unfamiliar apps may require manual addition. Exit detection is based on the app process, not a task completion event.
 
-Monitored storage sums matched folders only. Added WorkBuddy and Codex browser profile caches are watch-only, including offline site resources in CacheStorage. Reviewable storage is calculated separately.
+Monitored storage sums matched folders only. Embedded browser caches are counted separately from ordinary cleanup. Selected preview caches can be reviewed manually on macOS. Reviewable storage is calculated separately.
 
 Manual review defaults to Trash. Permanent deletion requires explicit selection and confirmation and cannot be undone. Automatic cleanup is off by default. If enabled separately on a built-in app, it only moves eligible idle desktop caches and old logs to Trash. WorkBuddy PPT is always manual. **Moving to Trash does not immediately free disk space.** See [eligibility, recovery and limitations](SECURITY.md) before relying on cleanup.
 
