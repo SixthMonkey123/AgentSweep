@@ -1,3 +1,9 @@
+# [0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)
+
+补齐 WorkBuddy 国内版、国际版和 Codex 内置浏览器的缓存统计。新增目录仅监控，不参与清理。修复了批量复核长文本时可能卡住的问题，并在重新打包时更新 macOS 校验值。
+
+Storage monitoring now counts embedded browser caches in both WorkBuddy editions and Codex. Newly tracked folders are read-only. This patch also fixes stalled batch reviews with long inputs or replies and refreshes the macOS checksum on rebuild.
+
 # [0.4.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.0) · Open-Source Local Edition
 
 First full local open-source release combining Storage monitoring, Task board, and Disk Management (without remote relay or cloud services).

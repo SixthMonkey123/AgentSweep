@@ -6,7 +6,9 @@
 
 AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
 
-**[Latest open-source release v0.4.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.0)** · [Previous v0.1.0-rc1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1) · [Checksums (v0.1.0-rc1)](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+**[Latest release v0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-macOS-arm64.zip) · [Windows x64 preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-Windows-x64.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/SHA256SUMS.txt)
+
+Storage monitoring now counts embedded browser caches in both WorkBuddy editions and Codex. Newly tracked folders are read-only. This patch also fixes stalled batch reviews with long inputs or replies and refreshes the macOS checksum on rebuild.
 
 ## What's new in 0.4.0 (Open-Source Local Edition)
 

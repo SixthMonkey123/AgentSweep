@@ -6,7 +6,9 @@
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
-**[最新开源版本 v0.4.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.0)** · [旧版 v0.1.0-rc1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1) · [v0.1.0-rc1 校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.1.0-rc1/SHA256SUMS.txt)
+**[最新开源版本 v0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-macOS-arm64.zip) · [Windows x64 预览版](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-Windows-x64.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/SHA256SUMS.txt)
+
+补齐 WorkBuddy 国内版、国际版和 Codex 内置浏览器的缓存统计。新增目录仅监控，不参与清理。修复了批量复核长文本时可能卡住的问题，并在重新打包时更新 macOS 校验值。
 
 ## 0.4.0 开源本地版更新亮点
 
