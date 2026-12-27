@@ -1736,6 +1736,9 @@ fn scan_stale_files(
     }))
 }
 
+mod review;
+pub(crate) use review::deep_review;
+
 pub(crate) fn scan(args: &[String]) -> R<V> {
     if args.len() < 7 {
         return Err("Select a folder".into());

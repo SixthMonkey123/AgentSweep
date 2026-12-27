@@ -6,6 +6,10 @@
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
+## 0.5.0 本地构建
+
+进入「缓存监控 → 深度清理」，按需复核普通缓存、离线资源和超过 45 天的过程文件。Mac 需手动勾选确认，离线资源和工具输出各自单独确认，快照只读。Windows 只读复核。详见[恢复方法](docs/WORKSPACE.md)。
+
 **[最新开源版本 v0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-macOS-arm64.zip) · [Windows x64 预览版](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/AgentSweep-0.4.1-Windows-x64.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.4.1/SHA256SUMS.txt)
 
 补齐 WorkBuddy 国内版、国际版和 Codex 内置浏览器的缓存统计。新增目录仅监控，不参与清理。修复了批量复核长文本时可能卡住的问题，并在重新打包时更新 macOS 校验值。

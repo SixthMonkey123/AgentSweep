@@ -20,6 +20,10 @@ try {
 } finally {
     if ([IO.Directory]::Exists($fakeProfile)) { [IO.Directory]::Delete($fakeProfile,$true) }
 }
+$signalStart=$viewer.IndexOf('function Get-UsageLevel')
+Invoke-Expression $viewer.Substring($signalStart,$viewer.IndexOf('function Update-UsageSignals')-$signalStart)
+if((Get-UsageLevel 5000000000L 0) -ne 2 -or (Get-UsageLevel 3000000000L 0) -ne 1 -or
+   (Get-UsageLevel 0 500000000L) -ne 1 -or (Get-UsageLevel 2999999999L 499999999L) -ne 0){throw 'Usage threshold'}
 $source=Get-Content -Raw Windows/Workspace.ps1
 $begin=$source.IndexOf('function Invoke-SweepOllama')
 Invoke-Expression $source.Substring($begin,$source.IndexOf('function Show-SweepReview')-$begin)

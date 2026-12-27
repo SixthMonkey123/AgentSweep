@@ -209,7 +209,7 @@ final class Workspace: ObservableObject {
   @Published var onlySelected = false
   @Published var categoryFilter = "all"
   @Published var extFilter = ""
-  @Published var staleDays = 30
+  @Published var staleDays = 45
   @Published var staleMinMB = 10
   @Published var selectedPaths = Set<String>()
   @Published var aiVerdicts = [String: AIVerdict]()

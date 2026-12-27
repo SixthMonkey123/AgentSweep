@@ -1,5 +1,9 @@
 # Privacy / 隐私
 
+深度清理在本机复核已知路径和近期访问记录，默认不选中，不调用外部模型。Mac 移入废纸篓的批次包含原始绝对路径清单，请勿对外分享。
+
+Deep review checks known paths and recent activity locally. No external model is called. Mac Trash batches contain a private original-path manifest.
+
 No analytics, cloud sync, automatic model calls or automatic update service in AgentSweep. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Migration backups stay under the Backups subfolder until removed manually. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
 
 Only connecting an agent enables task collection. User-level JSON hook settings receive a command pointing at the installed helper. DeepSeek and enabled Codex monitoring read recent local session logs for lifecycle metadata. Disconnect to stop this check. Input may contain chat text, but the board stores only hashed identifiers, source, status, timestamps, working directory and explicitly reported file paths under ~/.agentsweep. Hook records may continue to update while the window or app is closed. Disconnect before uninstalling. Never attach state, private logs or configuration files to issues.

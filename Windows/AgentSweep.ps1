@@ -104,6 +104,7 @@ function Show-SweepFolders {
         [void]$entry.SubItems.Add($r.Path)
         $entry.Tag = $r.Path
     }
+    $script:usedByAgent = @{}
     $script:index = 0
     $script:pending = $null
 }
@@ -121,6 +122,30 @@ function Add-SweepButton([string]$Label,[scriptblock]$Action) {
     $button.Add_Click($Action)
     $bar.Controls.Add($button)
 }
+$script:usageSamples=@{}
+$list.ShowItemToolTips=$true
+function Get-UsageLevel([long]$size,[long]$delta) {
+    if($size -ge 5000000000L){return 2}
+    if($size -ge 3000000000L -or $delta -ge 500000000L){return 1}
+    return 0
+}
+function Update-UsageSignals {
+    $now=[datetime]::UtcNow
+    foreach($key in $script:usedByAgent.Keys) {
+        $amount=$script:usedByAgent[$key]
+        $recent=@($script:usageSamples[$key] | Where-Object {$_ -and $_.time -ge $now.AddHours(-24)})
+        $diff=if($recent.Count){$amount-$recent[0].size}else{0}
+        $script:usageSamples[$key]=@($recent + [pscustomobject]@{time=$now;size=$amount} | Select-Object -Last 2200)
+        $signal=Get-UsageLevel $amount $diff
+        foreach($line in $list.Items) {
+            if ($line.Text -ne $key) {continue}
+            if ($signal -eq 2) {$line.ForeColor=[Drawing.Color]::Firebrick}
+            elseif ($signal -eq 1) {$line.ForeColor=[Drawing.Color]::DarkOrange}
+            $line.ToolTipText=("{0}: {1:N2} GB · 24h {2:+0;-0;0} MB" -f $key,($amount/1e9),($diff/1e6))
+        }
+    }
+}
+Add-SweepButton (Get-SweepText '深度复核' 'Deep review') { Show-DeepReview }
 Add-SweepButton (Get-SweepText '刷新' 'Refresh') { Show-SweepFolders }
 Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
     $dialog=New-Object System.Windows.Forms.FolderBrowserDialog
@@ -160,14 +185,21 @@ $timer.Add_Tick({
         $value = '{0:N1}' -f ($script:total / 1000000)
         if ($script:partial) {$value += ' *'}
         $row.SubItems[1].Text = $value
+        $script:usedByAgent[$row.Text]=[long]$script:usedByAgent[$row.Text]+$script:total
         $script:index++
+        if ($script:index -ge $list.Items.Count) { Update-UsageSignals }
         $script:pending=$null
     }
 })
 . (Join-Path $PSScriptRoot 'Workspace.ps1')
 Show-SweepFolders
 $timer.Start()
+$storageRefresh=New-Object System.Windows.Forms.Timer
+$storageRefresh.Interval=600000
+$storageRefresh.Add_Tick({ if($script:index -ge $list.Items.Count){Show-SweepFolders} })
+$storageRefresh.Start()
 [Windows.Forms.Application]::Run($form)
+$storageRefresh.Dispose()
 $timer.Dispose()
 $form.Dispose()
 } finally {

@@ -395,6 +395,9 @@ mod codex;
 mod deepseek;
 mod files;
 fn run(args: &[String]) -> R<V> {
+    if args.get(1).map(String::as_str) == Some("deep-review") {
+        return files::deep_review(args);
+    }
     if args.get(1).map(String::as_str) == Some("scan") {
         return files::scan(args);
     }

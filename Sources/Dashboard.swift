@@ -51,6 +51,7 @@ struct Sidebar: View {
         VStack(spacing: 4) {
           ForEach(model.prefs.agents) { a in
             let size = model.data[a.id]?.size ?? 0
+            let level = DiskSignal.level(size, model.delta(a.id,24))
             Button {
               model.selection = a.id
             } label: {
@@ -61,8 +62,8 @@ struct Sidebar: View {
                   HStack {
                     Text(bytes(size)).font(.caption).monospacedDigit()
                     Spacer()
-                    if size >= Int64(a.limit) * GB {
-                      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                    if level > 0 || size >= Int64(a.limit) * GB {
+                      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(level == 2 ? Color.red : Color.orange)
                     } else if a.running {
                       Circle().foregroundStyle(sea).frame(width: 6, height: 6)
                     }
@@ -127,6 +128,18 @@ struct Dashboard: View {
       Divider()
       VStack(alignment: .leading, spacing: 16) {
         top
+        let day = m.delta(m.selection,24)
+        let level = DiskSignal.level(m.current.size,day)
+        if level > 0 {
+          HStack {
+            Image(systemName:"exclamationmark.circle.fill")
+            Text(level == 2 ? L("重点关注 · 占用 ≥ 5 GB","High usage ≥ 5 GB") :
+                 (m.current.size >= 3*GB ? L("占用提醒 ≥ 3 GB","Usage ≥ 3 GB") : L("增长提醒","Growth alert")))
+            if day >= 500_000_000 { Text("24h +\(bytes(day))") }
+            Spacer()
+            Text(L("含受保护数据","Includes protected data"))
+          }.font(.callout).foregroundStyle(level == 2 ? Color.red : Color.orange)
+        }
         if !m.banner.isEmpty {
           HStack {
             Text(m.banner).font(.callout).lineLimit(3)
@@ -167,6 +180,7 @@ struct Dashboard: View {
       }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity).background(
         Color(nsColor: .windowBackgroundColor))
     }
+    .sheet(isPresented: $m.deepOpen, onDismiss: { m.refresh() }) { DeepReviewSheet(m:m) }
     .sheet(isPresented: $m.settings) { PreferencesView(m: m) }
     .sheet(isPresented: Binding(get: { m.reviewID != nil }, set: { if !$0 { m.reviewID = nil } })) {
       Review(m: m)
@@ -305,6 +319,8 @@ struct Dashboard: View {
             "Alerts do not cap writes. Only idle caches and old logs qualify after exit.")
       ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       Spacer()
+      Button(L("深度清理", "Deep review")) { m.deepOpen = true }
+        .disabled(m.busy || m.reviewID != nil)
       Button(L("审查清理项", "Review items")) { m.reviewID = m.selection }.buttonStyle(
         .borderedProminent
       ).tint(sea).controlSize(.large)

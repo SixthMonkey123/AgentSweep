@@ -74,7 +74,7 @@ struct Prefs: Codable {
   var customAgentCommand: String?
   var discovery = true
   var snooze = [String: Date]()
-  var effectiveStaleDays: Int { staleDays ?? 30 }
+  var effectiveStaleDays: Int { staleDays ?? 45 }
   var effectiveStaleLimitGB: Int { staleLimitGB ?? 5 }
 }
 enum Kind { case watch, cache, logs, slides, snapshots }

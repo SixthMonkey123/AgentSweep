@@ -331,7 +331,7 @@ struct FilesView: View {
           Text(tip).foregroundStyle(.secondary).lineLimit(2)
           Spacer()
           Menu(L("未打开：≥ \(w.staleDays) 天", "Untouched: \(w.staleDays)+ days")) {
-            ForEach([7, 14, 30, 60, 90], id: \.self) { d in
+            ForEach([7, 14, 30, 45, 60, 90], id: \.self) { d in
               Button {
                 w.staleDays = d
                 if !w.rows.isEmpty { w.search() }

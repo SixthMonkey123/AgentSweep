@@ -160,7 +160,7 @@ struct DeletionAdvice {
 
 struct FolderRow: View {
   let row: Row
-  var staleDays: Int = 30
+  var staleDays: Int = 45
   @State private var hover = false
   var body: some View {
     let guide = DeletionAdvice.forRoot(row.root)

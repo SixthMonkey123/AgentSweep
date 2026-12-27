@@ -457,6 +457,65 @@ function Receive-SweepJob($work) {
     }catch{return @{error=$_.Exception.Message}}
     finally{$work.process.Dispose()}
 }
+function Show-DeepReview {
+    $reviewForm=New-Object Windows.Forms.Form
+    $reviewForm.Text=Get-SweepText '深度复核 · 只读' 'Deep review · read-only'
+    $reviewForm.StartPosition='CenterParent'
+    $reviewForm.ClientSize=New-Object Drawing.Size(960,515)
+    $reviewForm.Font=$form.Font
+    $rows=New-SweepTable $reviewForm @('Agent',(Get-SweepText '类别' 'Kind'),'MB',(Get-SweepText '路径' 'Path')) @(135,152,88,550)
+    $notice=New-Object Windows.Forms.Label
+    $notice.Dock='Top'
+    $notice.Height=48
+    $notice.Text=Get-SweepText '正在复核，关闭窗口可停止。' 'Scanning. Close to cancel.'
+    $reviewForm.Controls.Add($notice)
+    $rows.Add_DoubleClick({
+        if($rows.SelectedItems.Count -eq 1){
+            $p=[string]$rows.SelectedItems[0].Tag
+            if([IO.Directory]::Exists($p) -or [IO.File]::Exists($p)){
+                Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('/select,"'+$p+'"')
+            }
+        }
+    })
+    $labels=@{offline='离线资源 · 慎选';cache='普通缓存';recovery='快照 · 受保护';extension='旧扩展包';tools='工具输出 · 慎选';logs='日志';crash='崩溃记录'}
+    $state=@{job=$null}
+    $check=New-Object Windows.Forms.Timer
+    $check.Interval=250
+    $check.Add_Tick({
+        if(!$state.job -or !$state.job.process.HasExited){return}
+        $check.Stop()
+        $answer=Receive-SweepJob $state.job
+        $state.job=$null
+        if($answer.error){$notice.Text=Get-SweepText '复核失败，请重试' 'Review failed. Retry.';return}
+        $rows.BeginUpdate()
+        try {
+            foreach($g in $answer.groups){
+                foreach($item in $g.entries){
+                    $line=$rows.Items.Add($g.app)
+                    $category=if($zh){$labels[$g.kind]}else{$g.kind}
+                    [void]$line.SubItems.Add($category)
+                    [void]$line.SubItems.Add(('{0:N2}' -f ($item.size/1e6)))
+                    [void]$line.SubItems.Add($item.path)
+                    $line.Tag=$item.path
+                }
+            }
+        } finally {$rows.EndUpdate()}
+        $notice.Text=(Get-SweepText '双击定位。网页缓存不限时间，其他项按 45 天未用筛选。移走离线资源或工具输出可能影响离线页面或旧会话。跳过 ' 'Double-click to reveal. Caches of all ages, others inactive 45 days. Removing offline data or tool results may affect pages or older chats. Skipped ') + $answer.skipped
+        if($answer.limited){$notice.Text+=(Get-SweepText ' · 仅显示前 5 万项' ' · limited to 50,000')}
+    })
+    try {
+        $state.job=Invoke-SweepCore @('deep-review','45')
+        $check.Start()
+        [void]$reviewForm.ShowDialog($form)
+    } finally {
+        $check.Dispose()
+        if($state.job){
+            if(!$state.job.process.HasExited){$state.job.process.Kill()}
+            $state.job.process.Dispose()
+        }
+        $reviewForm.Dispose()
+    }
+}
 $poll=New-Object Windows.Forms.Timer
 $poll.Interval=250
 $poll.Add_Tick({

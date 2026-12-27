@@ -26,6 +26,9 @@ final class Model: ObservableObject {
   @Published var data = [String: Report]()
   @Published var selection = shared
   @Published var free: Int64 = -1
+  @Published var deepOpen = false
+  @Published var deepReport: DeepReport?
+  var deepDate = Date.distantPast
   @Published var busy = false
   @Published var last: Date?
   @Published var newApps = [Agent]()
@@ -126,7 +129,7 @@ final class Model: ObservableObject {
     refresh()
   }
   func tick() {
-    guard !busy, reviewID == nil, !unloading else { return }
+    guard !busy, !deepOpen, reviewID == nil, !unloading else { return }
     let since = Date().timeIntervalSince(last ?? .distantPast)
     if (dirty && since >= 45) || since >= Double(prefs.interval * 60) { refresh() }
   }
@@ -158,18 +161,24 @@ final class Model: ObservableObject {
     if !busy && reviewID == nil && !unloading { refresh() }
   }
   func refresh() {
-    guard !busy, reviewID == nil, !unloading else { return }
+    guard !busy, !deepOpen, reviewID == nil, !unloading else { return }
     busy = true
     dirty = false
     let agents = prefs.agents
     let blocked = Set(agents.map(\.id) + prefs.ignored)
     let discovery = prefs.discovery
     let staleDays = prefs.effectiveStaleDays
+    let due = Date().timeIntervalSince(deepDate) >= 600
     DispatchQueue.global(qos: .utility).async {
       let result = scan(agents, staleDays: staleDays)
+      let deep = due ? try? DeepReport.load() : nil
       let free = freeSpace()
       let found = discovery ? discover(blocked) : []
       DispatchQueue.main.async {
+        if due {
+          self.deepDate = Date()
+          self.deepReport = deep
+        }
         self.data = result
         self.free = free
         self.newApps = found.filter {
@@ -200,7 +209,7 @@ final class Model: ObservableObject {
     unloading = true
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
       defer { self.unloading = false }
-      guard self.reviewID == nil && !self.settings else { return }
+      guard !self.deepOpen, self.reviewID == nil && !self.settings else { return }
       if ask(L("AgentSweep", "AgentSweep"), text, [L("查看详情", "View"), L("稍后提醒", "Later")]) == 0 {
         if let id {
           self.selection = id
@@ -249,6 +258,12 @@ final class Model: ObservableObject {
             "\(a.name) 已不在原安装位置，还有 \(bytes(report.size)) 的受监控数据。",
             "\(a.name) moved or was removed. Monitored data still uses \(bytes(report.size))."),
           a.id, hours: 168)
+      }
+      let daily = delta(a.id, 24)
+      if daily >= 500_000_000 {
+        notice("review24" + a.id,
+          L("\(a.name) 近 24 小时增长 \(bytes(daily))，可在深度清理中复核。",
+            "\(a.name) grew by \(bytes(daily)) in 24 hours. Check Deep review."), a.id, hours: 24)
       }
       let growth = delta(a.id, 1)
       if growth >= Int64(prefs.growth) * GB {
@@ -332,7 +347,7 @@ final class Model: ObservableObject {
   func perform(
     _ a: Agent, _ items: [Item], _ auto: Bool, _ original: String?, permanent: Bool = false
   ) {
-    guard !busy, !items.isEmpty else { return }
+    guard !busy, !deepOpen, !items.isEmpty else { return }
     if a.running {
       banner = L("请先保存并退出相关应用", "Save and quit the relevant apps first.")
       return

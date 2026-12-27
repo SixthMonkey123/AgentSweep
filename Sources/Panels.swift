@@ -153,7 +153,7 @@ struct PreferencesView: View {
               get: { m.prefs.effectiveStaleDays },
               set: { m.prefs.staleDays = $0 })
           ) {
-            ForEach([7, 14, 30, 60, 90], id: \.self) { Text(L("\($0) 天", "\($0) days")).tag($0) }
+            ForEach([7, 14, 30, 45, 60, 90], id: \.self) { Text(L("\($0) 天", "\($0) days")).tag($0) }
           }
           Stepper(
             L(

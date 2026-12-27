@@ -1,3 +1,9 @@
+# 0.5.0 · 本地构建 / Local build
+
+新增深度清理复核、3 GB 和 5 GB 占用提示及 24 小时增长 500 MB 提示。Mac 修正硬链接重复计量。深度清理不会自动移走文件，Windows 仅供复核。
+
+Deep review adds local screening and usage signals. Mac counts hard links once. No automatic removal from this review. Windows remains read-only.
+
 # [0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)
 
 补齐 WorkBuddy 国内版、国际版和 Codex 内置浏览器的缓存统计。新增目录仅监控，不参与清理。修复了批量复核长文本时可能卡住的问题，并在重新打包时更新 macOS 校验值。
