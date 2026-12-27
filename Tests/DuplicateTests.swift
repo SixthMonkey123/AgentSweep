@@ -149,6 +149,18 @@ import Foundation
     let handoffTmp = base.appendingPathComponent("handoff-test")
     let files = try batchReq.writeHandoffFiles(inspection: insp, includeContent: true, baseDir: handoffTmp)
     precondition(fm.fileExists(atPath: files.payloadURL.path) && fm.fileExists(atPath: files.promptURL.path))
+    // More than a pipe buffer in both directions, without contacting a provider.
+    let large = "{\"text\":\"" + String(repeating: "样本", count: 65536) + "\"}"
+    let echoed = try await BatchJudgeRequest.runCustomCommand(
+      "/bin/cat", promptURL: files.promptURL, payloadURL: files.payloadURL,
+      verdictURL: files.verdictURL, prompt: large, timeout: 5)
+    precondition(echoed == large)
+    do {
+      _ = try await BatchJudgeRequest.runCustomCommand(
+        "exec /bin/sleep 3", promptURL: files.promptURL, payloadURL: files.payloadURL,
+        verdictURL: files.verdictURL, prompt: large, timeout: 0.1)
+      fatalError("Expected timeout with an unread prompt")
+    } catch CLIReviewFailure.timeout {}
     try Data(fencedReply.utf8).write(to: files.verdictURL)
     let fromDisk = try String(contentsOf: files.verdictURL, encoding: .utf8)
     precondition(batchReq.parseVerdicts(fromDisk, agentName: "WorkBuddy", requireMatchingRequestID: true)?.verdicts.count == 2)

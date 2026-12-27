@@ -24,6 +24,16 @@ if [[ -e dist/AgentSweep.app ]]; then
   mv dist/AgentSweep.app "$work/previous.app"
 fi
 mv "$product" dist/AgentSweep.app
-ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "dist/AgentSweep-0.4.0-macOS-$arch.zip"
+version="AgentSweep-0.4.0"
+archive="$version-macOS-$arch.zip"
+manifest="$version-SHA256SUMS.txt"
+ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "$work/$archive"
+# Keep existing checksums for other artifacts, even if they were built on another host.
+if [[ -f "dist/$manifest" ]]; then
+  awk -v file="$archive" '$2 != file && $2 != "*" file' "dist/$manifest" > "$work/$manifest"
+fi
+(cd "$work" && shasum -a 256 "$archive" >> "$manifest")
+mv "$work/$archive" "dist/$archive"
+mv "$work/$manifest" "dist/$manifest"
 print "Created dist/AgentSweep.app"
 

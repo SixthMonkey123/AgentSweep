@@ -87,6 +87,36 @@ func extractJSONObject(_ raw: String) -> String {
 
 enum CLIReviewFailure: Error { case unavailable, tooLarge, timeout, failed }
 
+func runProcessWithTimeout(_ proc: Process, timeout: TimeInterval) throws -> Bool {
+  let done = DispatchSemaphore(value: 0)
+  proc.terminationHandler = { _ in done.signal() }
+  try proc.run()
+  if done.wait(timeout: .now() + timeout) == .timedOut {
+    if proc.isRunning { proc.terminate() }
+    if done.wait(timeout: .now() + 2) == .timedOut, proc.isRunning {
+      kill(proc.processIdentifier, SIGKILL)
+      proc.waitUntilExit()
+    }
+    return false
+  }
+  return true
+}
+
+// A child can block on a full pipe before the parent reaches its timeout.
+// Use an anonymous, seekable file for non-streaming input and output.
+func cliBuffer(input: String? = nil) throws -> FileHandle {
+  guard let file = tmpfile() else { throw CLIReviewFailure.failed }
+  defer { fclose(file) }
+  let fd = dup(fileno(file))
+  guard fd >= 0 else { throw CLIReviewFailure.failed }
+  let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+  if let input {
+    try handle.write(contentsOf: Data(input.utf8))
+    try handle.seek(toOffset: 0)
+  }
+  return handle
+}
+
 private func runSandboxedCLI(
   executable: URL,
   args: [String],
@@ -108,7 +138,8 @@ private func runSandboxedCLI(
   let inputFile = work.appendingPathComponent("prompt.txt")
   try Data(prompt.utf8).write(to: inputFile)
 
-  let outPipe = Pipe()
+  let output = try cliBuffer()
+  defer { try? output.close() }
   let proc = Process()
   proc.executableURL = executable
   proc.arguments = args
@@ -126,24 +157,15 @@ private func runSandboxedCLI(
     proc.standardInput = FileHandle.nullDevice
   }
   defer { try? stdinHandle?.close() }
-  proc.standardOutput = outPipe
+  proc.standardOutput = output
   proc.standardError = FileHandle.nullDevice
 
-  let done = DispatchSemaphore(value: 0)
-  proc.terminationHandler = { _ in done.signal() }
-  try proc.run()
-
-  if done.wait(timeout: .now() + timeout) == .timedOut {
-    if proc.isRunning { proc.terminate() }
-    if done.wait(timeout: .now() + 2) == .timedOut, proc.isRunning {
-      kill(proc.processIdentifier, SIGKILL)
-      proc.waitUntilExit()
-    }
+  guard try runProcessWithTimeout(proc, timeout: timeout) else {
     throw CLIReviewFailure.timeout
   }
-  let raw = outPipe.fileHandleForReading.readDataToEndOfFile()
   guard proc.terminationStatus == 0 else { throw CLIReviewFailure.failed }
-  let text = String(decoding: raw, as: UTF8.self)
+  try output.seek(toOffset: 0)
+  let text = String(decoding: try output.readToEnd() ?? Data(), as: UTF8.self)
   return extractJSONObject(text)
 }
 

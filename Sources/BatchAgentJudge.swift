@@ -263,6 +263,50 @@ struct BatchJudgeRequest: Identifiable {
     return (payloadURL, promptURL, verdictURL)
   }
 
+  /// 同步执行自定义 Agent 命令，避免在 async 上下文直接调用 DispatchSemaphore.wait。
+  private static func execCustomCommandSync(
+    _ trimmed: String,
+    promptURL: URL,
+    payloadURL: URL,
+    verdictURL: URL,
+    prompt: String,
+    timeout: TimeInterval
+  ) throws -> String {
+    func shellQuote(_ s: String) -> String {
+      "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+    let cmd = trimmed
+      .replacingOccurrences(of: "{prompt_file}", with: shellQuote(promptURL.path))
+      .replacingOccurrences(of: "{payload_file}", with: shellQuote(payloadURL.path))
+      .replacingOccurrences(of: "{verdict_file}", with: shellQuote(verdictURL.path))
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    proc.arguments = ["-c", cmd]
+    var env = ProcessInfo.processInfo.environment
+    env["AGENTSWEEP_PROMPT_FILE"] = promptURL.path
+    env["AGENTSWEEP_PAYLOAD_FILE"] = payloadURL.path
+    env["AGENTSWEEP_VERDICT_FILE"] = verdictURL.path
+    proc.environment = env
+    let input = try cliBuffer(input: prompt)
+    defer { try? input.close() }
+    let output = try cliBuffer()
+    defer { try? output.close() }
+    proc.standardInput = input
+    proc.standardOutput = output
+    proc.standardError = FileHandle.nullDevice
+    guard try runProcessWithTimeout(proc, timeout: timeout) else {
+      throw CLIReviewFailure.timeout
+    }
+    guard proc.terminationStatus == 0 else { throw CLIReviewFailure.failed }
+    if let fromFile = try? String(contentsOf: verdictURL, encoding: .utf8),
+      !fromFile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    {
+      return extractJSONObject(fromFile)
+    }
+    try output.seek(toOffset: 0)
+    return extractJSONObject(String(decoding: try output.readToEnd() ?? Data(), as: UTF8.self))
+  }
+
   static func runCustomCommand(
     _ template: String,
     promptURL: URL,
@@ -274,49 +318,9 @@ struct BatchJudgeRequest: Identifiable {
     let trimmed = template.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { throw CLIReviewFailure.unavailable }
     return try await Task.detached(priority: .userInitiated) {
-      func shellQuote(_ s: String) -> String {
-        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
-      }
-      let cmd = trimmed
-        .replacingOccurrences(of: "{prompt_file}", with: shellQuote(promptURL.path))
-        .replacingOccurrences(of: "{payload_file}", with: shellQuote(payloadURL.path))
-        .replacingOccurrences(of: "{verdict_file}", with: shellQuote(verdictURL.path))
-      let proc = Process()
-      proc.executableURL = URL(fileURLWithPath: "/bin/zsh")
-      proc.arguments = ["-c", cmd]
-      var env = ProcessInfo.processInfo.environment
-      env["AGENTSWEEP_PROMPT_FILE"] = promptURL.path
-      env["AGENTSWEEP_PAYLOAD_FILE"] = payloadURL.path
-      env["AGENTSWEEP_VERDICT_FILE"] = verdictURL.path
-      proc.environment = env
-      let inPipe = Pipe()
-      let outPipe = Pipe()
-      proc.standardInput = inPipe
-      proc.standardOutput = outPipe
-      proc.standardError = FileHandle.nullDevice
-      let done = DispatchSemaphore(value: 0)
-      proc.terminationHandler = { _ in done.signal() }
-      try proc.run()
-      if let data = prompt.data(using: .utf8) {
-        inPipe.fileHandleForWriting.write(data)
-      }
-      try? inPipe.fileHandleForWriting.close()
-      if done.wait(timeout: .now() + timeout) == .timedOut {
-        if proc.isRunning { proc.terminate() }
-        if done.wait(timeout: .now() + 2) == .timedOut, proc.isRunning {
-          kill(proc.processIdentifier, SIGKILL)
-          proc.waitUntilExit()
-        }
-        throw CLIReviewFailure.timeout
-      }
-      let rawOut = outPipe.fileHandleForReading.readDataToEndOfFile()
-      guard proc.terminationStatus == 0 else { throw CLIReviewFailure.failed }
-      if let fromFile = try? String(contentsOf: verdictURL, encoding: .utf8),
-        !fromFile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      {
-        return extractJSONObject(fromFile)
-      }
-      return extractJSONObject(String(decoding: rawOut, as: UTF8.self))
+      try execCustomCommandSync(
+        trimmed, promptURL: promptURL, payloadURL: payloadURL,
+        verdictURL: verdictURL, prompt: prompt, timeout: timeout)
     }.value
   }
 }
