@@ -4,6 +4,39 @@ import Foundation
   static func main() throws {
     let sandbox = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: sandbox) }
+    let profile = sandbox.resolvingSymlinksInPath().appendingPathComponent("session")
+    let partition = "Partitions/preview/"
+    let watched = ["Cache", "GPUCache", partition + "Code Cache",
+                   partition + "Service Worker/CacheStorage"]
+    for relative in watched + ["Local Storage", partition + "IndexedDB", "NotPartitions/a/Cache",
+                               partition + "Service Worker/Database"] {
+      let dir = profile.appendingPathComponent(relative)
+      try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+      try Data(repeating: 23, count: 16384).write(to: dir.appendingPathComponent("fixture"))
+      try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: dir.appendingPathComponent("fixture").path)
+      try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: dir.path)
+    }
+    try fm.createSymbolicLink(at: profile.appendingPathComponent("Partitions/alias"),
+                              withDestinationURL: profile)
+    try fm.createSymbolicLink(at: profile.appendingPathComponent("Code Cache"),
+                              withDestinationURL: profile.appendingPathComponent("Local Storage"))
+    let base = profile.resolvingSymlinksInPath().path
+    let found = browserCacheRoots(base)
+    precondition(Set(found.map(\.path)) == Set(watched.map { base + "/" + $0 }))
+    let rows = found.map { scanRoot($0) }
+    let report = Report(rows: rows)
+    precondition(report.ready == 0 && report.items.isEmpty && report.size > 0)
+    precondition(rows.allSatisfy { $0.count == 1 && !$0.incomplete && $0.root.kind == .watch })
+    let offline = found.first { $0.path.hasSuffix("/CacheStorage") }!
+    precondition(DeletionAdvice.forRoot(offline).tier == .caution)
+    let priorPoint = Sample(date: Date(), size: 1)
+    let currentPoint = Sample(date: Date(), size: 1234, includesBrowserCaches: true)
+    let model = Model()
+    model.prefs.history[workIDs[0]] = [priorPoint, currentPoint]
+    model.data[workIDs[0]] = report
+    precondition(model.delta(workIDs[0], 1) == report.size - 1234)
+    precondition(model.prefs.history[workIDs[0]]?.count == 2)
+    print("PASS browser profile coverage, watch-only safety and history scope")
     let state = sandbox.appendingPathComponent("AgentSweep/state.json")
     let prior = sandbox.appendingPathComponent("AgentCacheAssistant/state.json")
     for path in [state, prior] {

@@ -50,6 +50,8 @@ On first migration, settings are backed up in ~/Library/Application Support/Agen
 
 The total includes monitored data that cannot be cleaned. Default alerts are 10 GB combined, 5 GB growth per agent in an hour, and less than 50 GB free (decimal GB). They do not impose a write quota. Checks run every ten minutes by default, with earlier rescans after activity. Unfamiliar apps may require manual addition. Exit detection is based on the app process, not a task completion event.
 
+Monitored storage sums matched folders only. Added WorkBuddy and Codex browser profile caches are watch-only, including offline site resources in CacheStorage. Reviewable storage is calculated separately.
+
 Manual review defaults to Trash. Permanent deletion requires explicit selection and confirmation and cannot be undone. Automatic cleanup is off by default. If enabled separately on a built-in app, it only moves eligible idle desktop caches and old logs to Trash. WorkBuddy PPT is always manual. **Moving to Trash does not immediately free disk space.** See [eligibility, recovery and limitations](SECURITY.md) before relying on cleanup.
 
 ## Project

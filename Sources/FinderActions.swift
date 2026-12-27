@@ -61,6 +61,16 @@ struct DeletionAdvice {
 
   static func forRoot(_ root: Root) -> DeletionAdvice {
     let last = url(root.path).lastPathComponent
+    if root.browserCache {
+      if last == "CacheStorage" {
+        return DeletionAdvice(tier: .caution, reason: L(
+          "可能包含网页离线资源，删除后可能无法离线访问。仅统计，不参与清理。",
+          "May contain offline web resources. Monitor only, excluded from cleanup."))
+      }
+      return DeletionAdvice(tier: .safe, reason: L(
+        "可重建的网页、代码或图形缓存。仅统计，不参与清理。",
+        "Rebuildable web, code or graphics cache. Monitor only, excluded from cleanup."))
+    }
     if last == "projects" {
       return DeletionAdvice(
         tier: .keep,

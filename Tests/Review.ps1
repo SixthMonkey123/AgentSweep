@@ -4,6 +4,22 @@ foreach ($file in Get-ChildItem Windows/*.ps1) {
     [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
     if ($errors) {throw $errors}
 }
+$viewer=Get-Content -Raw Windows/AgentSweep.ps1
+$start=$viewer.IndexOf('function Add-SweepRoot')
+Invoke-Expression $viewer.Substring($start,$viewer.IndexOf('function Show-SweepFolders')-$start)
+$roots = [Collections.Generic.List[object]]::new()
+$fakeProfile = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+try {
+    foreach ($child in 'Cache','Partitions/preview/Code Cache','Partitions/preview/Service Worker/CacheStorage','Partitions/preview/IndexedDB','Local Storage') {
+        [void][IO.Directory]::CreateDirectory((Join-Path $fakeProfile $child))
+    }
+    Add-SweepBrowserCaches 'Test' $fakeProfile
+    Add-SweepBrowserCaches 'Test' $fakeProfile
+    if ($roots.Count -ne 3 -or ($roots.Path -match 'IndexedDB|Local Storage').Count -or
+        !($roots.Path -match 'CacheStorage$')) { throw 'Browser cache coverage' }
+} finally {
+    if ([IO.Directory]::Exists($fakeProfile)) { [IO.Directory]::Delete($fakeProfile,$true) }
+}
 $source=Get-Content -Raw Windows/Workspace.ps1
 $begin=$source.IndexOf('function Invoke-SweepOllama')
 Invoke-Expression $source.Substring($begin,$source.IndexOf('function Show-SweepReview')-$begin)

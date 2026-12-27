@@ -211,7 +211,7 @@ struct Dashboard: View {
         Metric(title: L("近 24 小时变化", "24h change"), value: deltaLabel(m.delta(m.selection, 24)))
         Metric(title: L("符合清理规则", "Reviewable"), value: bytes(m.current.ready))
       }
-      let points = m.prefs.history[m.selection] ?? []
+      let points = m.comparableHistory(m.selection)
       if points.count > 1 {
         Chart(points, id: \.date) { p in
           AreaMark(x: .value(L("时间", "Time"), p.date), y: .value("GB", Double(p.size) / 1e9))
@@ -277,7 +277,7 @@ struct Dashboard: View {
       Divider()
       ScrollView {
         LazyVStack(spacing: 0) {
-          ForEach(m.current.rows) { row in
+          ForEach(m.current.rows.filter { !$0.root.browserCache || $0.size > 0 || $0.incomplete }) { row in
             FolderRow(row: row, staleDays: m.prefs.effectiveStaleDays)
             Divider()
           }

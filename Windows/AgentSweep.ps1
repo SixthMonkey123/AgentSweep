@@ -43,6 +43,33 @@ function Add-SweepRoot([string]$AgentName,[string]$FolderPath) {
     if ($roots.Path -contains $full) { return }
     $roots.Add([pscustomobject]@{Agent=$AgentName;Path=$full})
 }
+function Test-SweepDirectory([string]$Path) {
+    try {
+        $flags = [IO.File]::GetAttributes($Path)
+        return (($flags -band [IO.FileAttributes]::Directory) -and !($flags -band [IO.FileAttributes]::ReparsePoint))
+    } catch { return $false }
+}
+function Add-SweepBrowserCaches([string]$AgentName,[string]$ProfilePath) {
+    if (!(Test-SweepDirectory $ProfilePath)) { return }
+    $profiles = @($ProfilePath)
+    $parts = Join-Path $ProfilePath 'Partitions'
+    if (Test-SweepDirectory $parts) {
+        foreach ($child in Get-ChildItem -LiteralPath $parts -Directory -Force -ErrorAction SilentlyContinue) {
+            if (Test-SweepDirectory $child.FullName) { $profiles += $child.FullName }
+        }
+    }
+    foreach ($folder in $profiles) {
+        foreach ($leaf in 'Cache','Code Cache','GPUCache','CachedData','DawnWebGPUCache','DawnGraphiteCache','GraphiteDawnCache') {
+            $cache = Join-Path $folder $leaf
+            if (Test-SweepDirectory $cache) { Add-SweepRoot $AgentName $cache }
+        }
+        $worker = Join-Path $folder 'Service Worker'
+        if (Test-SweepDirectory $worker) {
+            $offline = Join-Path $worker 'CacheStorage'
+            if (Test-SweepDirectory $offline) { Add-SweepRoot $AgentName $offline }
+        }
+    }
+}
 function Show-SweepFolders {
     $list.Items.Clear()
     $roots.Clear()
@@ -58,6 +85,18 @@ function Show-SweepFolders {
     }
     Add-SweepRoot 'WorkBuddy PPT' (Join-Path $env:TEMP 'workbuddy-editor-sdk-sandbox\tmp\slide')
     Add-SweepRoot 'WorkBuddy PPT' (Join-Path $env:TEMP 'slidep-file-snapshots')
+    foreach ($product in '.workbuddy','.workbuddy-ai') {
+        $base = Join-Path $env:USERPROFILE $product
+        if (!(Test-SweepDirectory $base)) { continue }
+        $appPath = Join-Path $base 'app'
+        if (!(Test-SweepDirectory $appPath)) { continue }
+        Add-SweepBrowserCaches $product (Join-Path $appPath 'session')
+        Add-SweepRoot $product (Join-Path $appPath 'CodeCache')
+    }
+    foreach ($base in $env:APPDATA,$env:LOCALAPPDATA) {
+        $codex = Join-Path $base 'Codex'
+        if (Test-SweepDirectory $codex) { Add-SweepBrowserCaches 'Codex' (Join-Path $codex 'Default') }
+    }
     foreach ($dir in $custom) {Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir}
     foreach ($r in $roots) {
         $entry = $list.Items.Add($r.Agent)

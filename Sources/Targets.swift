@@ -55,6 +55,11 @@ let defaults: [Agent] = [
 struct Sample: Codable {
   var date: Date
   var size: Int64
+  // Old samples omit embedded browser caches. Keep them without reporting false growth.
+  var includesBrowserCaches: Bool? = nil
+  static func browserScope(_ id: String) -> Bool? {
+    workIDs.contains(id) || id == "com.openai.codex" ? true : nil
+  }
 }
 struct Prefs: Codable {
   var agents = defaults
@@ -75,6 +80,39 @@ struct Prefs: Codable {
 enum Kind { case watch, cache, logs, slides, snapshots }
 struct Root {
   let path: String, title: String, kind: Kind
+  var browserCache = false
+}
+
+// Inspect only named cache leaves, never the surrounding profile, cookies or databases.
+// Do not reuse the automatic cleanup policy of an ordinary desktop cache.
+func browserCacheRoots(_ profile: String) -> [Root] {
+  guard isDir(profile), safePath(profile) else { return [] }
+  var result = [Root]()
+  func collect(_ folder: String, _ label: String) {
+    for (name, title) in desktopRules {
+      let path = folder + "/" + name
+      if isDir(path), safePath(path) {
+        result.append(Root(path: path, title: label + " · " + title.trimmingCharacters(in: .whitespaces),
+                           kind: .watch, browserCache: true))
+      }
+    }
+    let offline = folder + "/Service Worker/CacheStorage"
+    if isDir(offline), safePath(offline) {
+      result.append(Root(path: offline, title: label + L(" · 网页离线缓存", " · Offline web cache"),
+                         kind: .watch, browserCache: true))
+    }
+  }
+  collect(profile, L("内置浏览器", "Embedded browser"))
+  let partitions = profile + "/Partitions"
+  if isDir(partitions), safePath(partitions) {
+    for name in kids(partitions) {
+      let folder = partitions + "/" + name
+      if isDir(folder), safePath(folder) {
+        collect(folder, L("浏览器分区", "Browser partition"))
+      }
+    }
+  }
+  return result
 }
 let processCacheDirNames: Set<String> = [
   ".build", "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
@@ -141,6 +179,12 @@ func candidates(_ a: Agent) -> [Root] {
     list.append(contentsOf: workspaceProcessCacheRoots(cwds: workspaceCWDs))
   case workIDs[0], workIDs[1]:
     let base = home + (a.id == workIDs[0] ? "/.workbuddy" : "/.workbuddy-ai")
+    list += browserCacheRoots(base + "/app/session")
+    let compiled = base + "/app/CodeCache"
+    if isDir(compiled), safePath(compiled) {
+      list.append(Root(path: compiled, title: L("应用编译缓存", "App code cache"),
+                       kind: .watch, browserCache: true))
+    }
     add(base + "/cache", L("运行缓存", "Runtime cache"))
     add(base + "/editor-sdk-static-cache", L("编辑器静态资源", "Editor assets"))
     add(base + "/sessions", L("会话记录", "Sessions"))
@@ -153,6 +197,8 @@ func candidates(_ a: Agent) -> [Root] {
     add(home + (a.id == workIDs[0] ? "/WorkBuddy" : "/WorkBuddy AI"), L("历史工作区目录", "WorkBuddy history"))
   case "com.openai.codex":
     names.append("Codex")
+    // Library/Caches/Codex is already covered by the application cache root.
+    list += browserCacheRoots(home + "/Library/Application Support/Codex/Default")
     add(home + "/.codex/cache", L("模型与工具缓存", "Model & tool cache"))
     add(home + "/.codex/sessions", L("会话记录", "Sessions"))
     add(home + "/.codex/archived_sessions", L("归档会话", "Archived sessions"))

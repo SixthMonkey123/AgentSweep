@@ -6,6 +6,10 @@
 
 Quit from the tray. Run Install.cmd from each new download to update the same per-user location and desktop shortcut. Disconnect callbacks before changing from portable to installed mode. The installer leaves portable folders alone. For portable use, extract all files together and double-click AgentSweep.cmd on Windows 10/11 x64 with Windows PowerShell 5.1 and local scripts permitted. Closing hides the window. Quit via the tray. Disconnect agents before moving or uninstalling. Disk Management ranks the top three groups by extra bytes. Codex handoff is manual. Use Disk Management for optional duplicate review with Ollama or manual handoff to a connected agent. Double-click a search result to reveal it. Install FFmpeg separately for video. Storage monitoring is read-only. No Windows cleanup or historical charts. See WORKSPACE.md.
 
+统计范围为匹配目录，包含 WorkBuddy 和 Codex 内置浏览器的常规缓存及网页离线缓存（CacheStorage）。不代表应用总大小或可释放空间。
+
+The viewer counts matching folders, including regular and offline browser caches in WorkBuddy and Codex. These sizes do not represent total app storage or reclaimable space.
+
 从源码构建 / Build from source with Rust stable
 
     cargo build --release --locked --manifest-path Engine/Cargo.toml

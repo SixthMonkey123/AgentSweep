@@ -182,8 +182,12 @@ final class Model: ObservableObject {
       }
     }
   }
+  func comparableHistory(_ id: String) -> [Sample] {
+    let scope = Sample.browserScope(id)
+    return (prefs.history[id] ?? []).filter { $0.includesBrowserCaches == scope }
+  }
   func delta(_ id: String, _ hours: Double) -> Int64 {
-    let samples = prefs.history[id] ?? []
+    let samples = comparableHistory(id)
     guard let start = samples.first(where: { Date().timeIntervalSince($0.date) <= hours * 3600 })
     else { return 0 }
     return (data[id]?.size ?? 0) - start.size
@@ -229,10 +233,12 @@ final class Model: ObservableObject {
       guard let report = data[a.id] else { continue }
       var points = prefs.history[a.id] ?? []
       let old = points.last?.size ?? 0
-      if points.isEmpty || now.timeIntervalSince(points.last!.date) >= 300
+      let scope = Sample.browserScope(a.id)
+      if points.isEmpty || points.last?.includesBrowserCaches != scope
+        || now.timeIntervalSince(points.last!.date) >= 300
         || abs(old - report.size) > 50_000_000
       {
-        points.append(Sample(date: now, size: report.size))
+        points.append(Sample(date: now, size: report.size, includesBrowserCaches: scope))
         prefs.history[a.id] = Array(
           points.filter { now.timeIntervalSince($0.date) < 7 * 86400 }.suffix(2200))
       }
