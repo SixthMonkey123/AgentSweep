@@ -20,6 +20,18 @@ import Foundation
                               withDestinationURL: profile)
     try fm.createSymbolicLink(at: profile.appendingPathComponent("Code Cache"),
                               withDestinationURL: profile.appendingPathComponent("Local Storage"))
+    let hard = profile.deletingLastPathComponent().appendingPathComponent("links")
+    try fm.createDirectory(at: hard, withIntermediateDirectories: true)
+    let a = hard.appendingPathComponent("a")
+    let b = hard.appendingPathComponent("b")
+    try Data(repeating: 7, count: 16384).write(to: a)
+    try fm.linkItem(at: a, to: b)
+    let ledger = ScanLinks()
+    let firstLink = measureWithStale(a.path, .watch, staleCutoff: 0, links: ledger).mark!
+    let secondLink = measureWithStale(b.path, .watch, staleCutoff: 0, links: ledger).mark!
+    precondition(firstLink.count == 1 && secondLink.count == 0 && secondLink.size == 0)
+    precondition(measure(hard.path, .cache)?.safe == false)
+    precondition(measure(hard.path, .watch)?.size == firstLink.size)
     let base = profile.resolvingSymlinksInPath().path
     let found = browserCacheRoots(base)
     precondition(Set(found.map(\.path)) == Set(watched.map { base + "/" + $0 }))

@@ -87,8 +87,18 @@ func metadata(_ path: String) -> stat? {
   return x
 }
 // Walk normal files only. Metadata digest prevents clearing changed review entries.
+// One ledger per scan across disjoint roots. Strict cleanup checks still reject
+// hard links even when a particular link has contributed zero displayed bytes.
+final class ScanLinks {
+  private struct Key: Hashable { let volume: dev_t; let inode: ino_t }
+  private var seen = Set<Key>()
+  func first(_ file: stat) -> Bool {
+    file.st_nlink < 2 || seen.insert(Key(volume: file.st_dev, inode: file.st_ino)).inserted
+  }
+}
 func measureWithStale(
-  _ path: String, _ kind: Kind, staleCutoff: Double, agentRecent: Set<String> = []
+  _ path: String, _ kind: Kind, staleCutoff: Double, agentRecent: Set<String> = [],
+  links: ScanLinks = ScanLinks()
 ) -> (
   mark: Mark?, staleSize: Int64, staleCount: Int
 ) {
@@ -147,6 +157,7 @@ func measureWithStale(
       {
         ok = false
       }
+      guard links.first(st) else { return }
       let fileBytes = Int64(st.st_blocks) * 512
       n += 1
       size += fileBytes
@@ -180,7 +191,7 @@ func slideFormat(_ p: String) -> Bool {
       && metadata(p + "/images/" + $0).map { $0.st_mode & S_IFMT == S_IFREG } == true
   }
 }
-func scanRoot(_ r: Root, staleCutoff: Double = 0, agentRecent: Set<String> = []) -> Row {
+func scanRoot(_ r: Root, staleCutoff: Double = 0, agentRecent: Set<String> = [], links: ScanLinks = ScanLinks()) -> Row {
   var row = Row(root: r)
   guard isDir(r.path) else { return row }
   guard safePath(r.path) else {
@@ -188,7 +199,7 @@ func scanRoot(_ r: Root, staleCutoff: Double = 0, agentRecent: Set<String> = [])
     return row
   }
   func account(_ p: String, _ type: Kind) {
-    let res = measureWithStale(p, type, staleCutoff: staleCutoff, agentRecent: agentRecent)
+    let res = measureWithStale(p, type, staleCutoff: staleCutoff, agentRecent: agentRecent, links: links)
     guard let m = res.mark else {
       row.incomplete = true
       return
@@ -254,8 +265,9 @@ func scan(_ agents: [Agent], staleDays: Int = 30) -> [String: Report] {
   let cutoff = Date().timeIntervalSince1970 - Double(max(1, staleDays)) * 86_400
   let agentRecent = loadAgentRecentOpens(days: staleDays)
   var map = [String: Report]()
+  let links = ScanLinks()
   for a in agents {
-    let rows = roots(a).map { scanRoot($0, staleCutoff: cutoff, agentRecent: agentRecent) }
+    let rows = roots(a).map { scanRoot($0, staleCutoff: cutoff, agentRecent: agentRecent, links: links) }
       .sorted { $0.size > $1.size }
     map[a.id] = Report(rows: rows)
   }
