@@ -411,27 +411,13 @@ fn classify_process_cache(path: &Path, is_dir: bool) -> (&'static str, &'static 
         .and_then(|p| p.file_name())
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
-    if name == "modify_backup_v2" {
-        return (
-            "safe",
-            "编辑器每步修改的撤销快照，清理仅移除历史回退点，不丢失对话记录、长期记忆与已保存正式稿",
-        );
+    if matches!(name.as_str(), "modify_backup_v2" | "editor-sdk-backup" | "CacheStorage") {
+        return ("caution", "可能丢失回退版本或网页离线资源，需人工复核");
     }
-    if name == "CacheStorage"
-        || name == "Code Cache"
-        || name == "GPUCache"
+    if name == "Code Cache" || name == "GPUCache"
         || (name == "Cache" && (parent_name == "Default" || parent_name.starts_with("Profile ")))
     {
-        return (
-            "safe",
-            "内置浏览器纯静态缓存，清理后保留全部登录 Cookie 与历史数据，无需重新扫码",
-        );
-    }
-    if name == "editor-sdk-backup" {
-        return (
-            "safe",
-            "编辑器临时备份缓存，退出应用后可安全清理，不影响对话记录、长期记忆与正式文稿",
-        );
+        return ("safe", "通常可重建的浏览器缓存，先退出对应应用");
     }
     if name == "update_download" {
         return ("safe", "应用历史更新包，可安全移入废纸篓");
@@ -1521,7 +1507,7 @@ pub(crate) fn recent_opens(args: &[String]) -> R<V> {
 // ---------------------------------------------------------------------------
 
 fn classify_stale_file(path: &Path, age_days: u64) -> (&'static str, String, &'static str) {
-    let lower = path.to_string_lossy().to_lowercase();
+    let lower = path.to_string_lossy().to_lowercase().replace('\\', "/");
     let ext = path
         .extension()
         .map(|s| s.to_string_lossy().to_lowercase())
@@ -1536,6 +1522,9 @@ fn classify_stale_file(path: &Path, age_days: u64) -> (&'static str, String, &'s
         "/security/",
         "/skills/",
         "/workbuddy.db",
+        "/credentials.json",
+        "/provider_config.json",
+        "/.zcode/cli/exec/",
         "/cookies",
         "/local storage/",
         "/indexeddb/",
@@ -1552,22 +1541,15 @@ fn classify_stale_file(path: &Path, age_days: u64) -> (&'static str, String, &'s
             "核心记忆、账号登录态、业务数据或微信文件，切勿删除",
         );
     }
-    let is_surgical_safe = [
-        "/modify_backup_v2/",
-        "/service worker/cachestorage/",
-        "/code cache/",
-        "/gpucache/",
-        "/default/cache/",
-        "/editor-sdk-backup/",
-    ]
-    .iter()
-    .any(|pat| lower.contains(pat));
-    if is_surgical_safe {
-        return (
-            "safe",
-            format!("已 {age_days} 天未打开 · 撤销快照/浏览器纯缓存"),
-            "撤销快照或浏览器纯缓存，清理不丢对话、长期记忆与登录态",
-        );
+    if ["/modify_backup_v2/", "/cachestorage/", "/editor-sdk-backup/"]
+        .iter().any(|pat| lower.contains(pat)) {
+        return ("caution", format!("{age_days} 天无使用记录 · 备份或离线资源"),
+                "可能丢失回退版本或网页离线资源，需人工复核");
+    }
+    if ["/code cache/", "/gpucache/", "/default/cache/"]
+        .iter().any(|pat| lower.contains(pat)) {
+        return ("safe", format!("{age_days} 天无使用记录 · 浏览器缓存"),
+                "通常可重建的浏览器缓存，先退出对应应用");
     }
     let is_chat_transcript = [
         "/.workbuddy/projects/",
@@ -2293,9 +2275,9 @@ mod tests {
             rows.iter()
                 .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
         };
-        assert_eq!(find("modify_backup_v2").unwrap()["tier"].as_str(), Some("safe"));
+        assert_eq!(find("modify_backup_v2").unwrap()["tier"].as_str(), Some("caution"));
         assert_eq!(find("Default/Cache").unwrap()["tier"].as_str(), Some("safe"));
-        assert_eq!(find("CacheStorage").unwrap()["tier"].as_str(), Some("safe"));
+        assert_eq!(find("CacheStorage").unwrap()["tier"].as_str(), Some("caution"));
         assert!(find("Cookies").is_none());
         assert!(find("MEMORY.md").is_none());
 
@@ -2313,7 +2295,7 @@ mod tests {
                 60
             )
             .0,
-            "safe"
+            "caution"
         );
         let (chat_tier, _, chat_advice) = classify_stale_file(
             Path::new("/Users/u/.workbuddy/projects/demo/chat.jsonl"),

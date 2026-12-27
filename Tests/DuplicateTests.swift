@@ -197,7 +197,7 @@ import Foundation
     let wsAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/workspace", title: "workspace", kind: .watch))
     precondition(wsAdvice.tier == .caution && wsAdvice.reason.contains("modify_backup_v2"))
     let backupAdvice = DeletionAdvice.forRoot(Root(path: "/Users/u/.workbuddy/editor-sdk-backup", title: "backup", kind: .watch))
-    precondition(backupAdvice.tier == .safe)
+    precondition(backupAdvice.tier == .caution)
     let promptText = batchReq.buildPrompt(inspection: insp, includeContent: false, includeFileCallback: false)
     precondition(promptText.contains("modify_backup_v2") && promptText.contains("MEMORY.md"))
     precondition(FilesView.protectedParentReason(home + "/.workbuddy/projects") != nil)

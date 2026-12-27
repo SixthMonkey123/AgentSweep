@@ -82,8 +82,8 @@ struct DeletionAdvice {
       return DeletionAdvice(
         tier: .caution,
         reason: L(
-          "含改稿撤销快照（modify_backup_v2）。切勿删外层目录，点进只清 modify_backup_v2，不丢对话和记忆",
-          "Contains undo snapshots (modify_backup_v2). Keep parent; clean only modify_backup_v2."))
+          "含改稿撤销快照（modify_backup_v2）。切勿删外层目录，复核 modify_backup_v2，删除会丢失回退版本",
+          "Contains undo snapshots (modify_backup_v2). Keep parent; review modify_backup_v2 before losing undo history."))
     }
     if last == "WorkBuddy" || last == "WorkBuddy AI" {
       return DeletionAdvice(
@@ -92,12 +92,10 @@ struct DeletionAdvice {
           "含活跃任务成果、脚本与舆情配置。切勿整目录删！请点进只删废弃旧日期目录或浏览器 Cache",
           "Contains active task outputs & profiles. Open folder and remove only obsolete subdirs."))
     }
-    if last == "editor-sdk-backup" {
-      return DeletionAdvice(
-        tier: .safe,
-        reason: L(
-          "编辑器临时备份，退出应用后可安全清理，对话、长期记忆与正式文稿 0 影响",
-          "Temporary editor backups; safe to clean without affecting chats or memory."))
+    if last == "editor-sdk-backup" || last == "modify_backup_v2" || last == "CacheStorage" {
+      return DeletionAdvice(tier: .caution, reason: L(
+        "可能丢失回退版本或网页离线资源，需人工复核",
+        "Review manually. Undo history or offline resources may be lost."))
     }
     if ["sessions", "archived_sessions", "brain", "sidecar_data"].contains(last) {
       return DeletionAdvice(
