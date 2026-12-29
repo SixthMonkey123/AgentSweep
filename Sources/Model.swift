@@ -210,7 +210,7 @@ final class Model: ObservableObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
       defer { self.unloading = false }
       guard !self.deepOpen, self.reviewID == nil && !self.settings else { return }
-      if ask(L("AgentSweep", "AgentSweep"), text, [L("查看详情", "View"), L("稍后提醒", "Later")]) == 0 {
+      if ask(L("青松坞 PineJetty", "PineJetty"), text, [L("查看详情", "View"), L("稍后提醒", "Later")]) == 0 {
         if let id {
           self.selection = id
           self.pending.remove(id)

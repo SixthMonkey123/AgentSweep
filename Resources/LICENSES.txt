@@ -1,5 +1,5 @@
 Historical MIT notice for the AgentSweep v0.5.0 code used in this version
-The following MIT grant applies to that earlier code. See LICENSE for the terms of AgentSweep 1.0.0 as a whole.
+The following MIT grant applies to that earlier code. See LICENSE for the terms of PineJetty 1.2.0 as a whole.
 
 MIT License
 

@@ -1,18 +1,18 @@
-# AgentSweep
+# 青松坞 PineJetty
 
 **找出哪个 AI 应用正在占满硬盘，点进目录看清内容，再决定保留什么。**
 
 [English](README.md) · [清理与恢复](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
 
-在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
+在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。PineJetty 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
-## 1.0.0 · 关于与许可
+## PineJetty 1.2.0
 
-由 [SixthMonkey123](https://github.com/SixthMonkey123) 维护发布。本版整体按 [GNU AGPL 第 3 版](LICENSE)（AGPL-3.0-only）授权，允许商用。分发本版二进制时，请按许可第 6 条提供对应源码。修改后若支持用户通过网络远程交互，须按第 13 条向这些用户显著提供免费取得该修改版对应源码的方式。
+本版本采用**源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）**。**仅个人非商用免费**；企业内部办公、研发、团队部署、个人接单、制作收费客户成果等**一切商用行为，以及任何形式的分发、转售、嵌入集成与托管服务，未经许可方知情审批与付费授权一律禁止**。请先前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后获取 **1 年期** 离线授权码并在两端粘贴验证。详见[使用许可](LICENSE)。
 
-v0.5.0 及此前按 MIT 发布的代码继续适用原授权。[原始许可声明](Resources/LICENSES.txt)与[第三方说明](NOTICE.md)随包保留。macOS 在应用菜单或菜单栏图标右键菜单中打开「关于与许可」，Windows 在缓存监控工具栏或托盘菜单中打开。
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.2.0) · [Historical licenses / 历史授权](NOTICE.md)
 
-**[最新开源版本 v1.0.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v1.0.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-macOS-arm64.zip) · [Windows x64 预览版](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-Windows-x64.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/SHA256SUMS.txt) · [对应源码](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-source.tar.gz)
+从 AgentSweep 升级前，请先停用旧版回调并退出旧程序。安装 PineJetty 后再接入。保留原设置目录。旧版和新版不要同时运行。
 
 ## 0.5.0 · 深度清理
 
@@ -33,9 +33,9 @@ Mac 版常驻 Dock 和菜单栏，点击图标在当前桌面唤回。看板可�
 
 ### 手动升级
 
-- **Mac** 解压后双击 AgentSweep，选择「安装并打开」。先结束正在进行的操作。程序默认更新到 `~/Applications/AgentSweep.app`，已有系统级安装时沿用 `/Applications/AgentSweep.app`。请勿在访达里选「保留两者」。完成后可移除下载目录里的安装副本。
+- **Mac** 解压后双击 PineJetty，选择「安装并打开」。先结束正在进行的操作。程序默认更新到 `~/Applications/PineJetty.app`，已有系统级安装时沿用 `/Applications/PineJetty.app`。请勿在访达里选「保留两者」。完成后可移除下载目录里的安装副本。
 - **旧版合并** 首次迁移在 `~/Library/Application Support/AgentSweep/Backups/` 留存原设置。合并监控项和历史，已有自定义阈值优先，旧版自动清理需重新开启。安装验证通过后，原「Agent 缓存助手」移至废纸篓。请在设置中核对登录启动。
-- **Windows** 从托盘退出，解压新版并双击 `Install.cmd`。之后使用桌面的 AgentSweep。原便携版若接入任务回调，请先断开并在安装后重新接入。不会自动删除便携目录。
+- **Windows** 从托盘退出，解压新版并双击 `Install.cmd`。之后使用桌面的 PineJetty。原便携版若接入任务回调，请先断开并在安装后重新接入。不会自动删除便携目录。
 
 ## 如何使用
 
@@ -55,12 +55,12 @@ Mac 版常驻 Dock 和菜单栏，点击图标在当前桌面唤回。看板可�
 
 ```sh
 /bin/zsh build.zsh
-open dist/AgentSweep.app
+open dist/PineJetty.app
 ```
 
 双击生成的 App，按上面的步骤安装。候选包为本地临时签名，尚未经 Apple 公证。界面跟随系统首选语言切换中文或英文。关窗后仍在菜单栏运行，右键可退出。登录自启可选。
 
-**Windows** 提供[只读预览版](Windows/README.md)。双击 Install.cmd 安装，或在便携版目录用 AgentSweep.cmd 启动。可以扫描、手动添加目录、打开文件夹。尚未在 Windows 真机验证。
+**Windows** 提供[只读预览版](Windows/README.md)。双击 Install.cmd 安装，或在便携版目录用 PineJetty.cmd 启动。可以扫描、手动添加目录、打开文件夹。尚未在 Windows 真机验证。
 
 ## 保护措施
 
@@ -72,6 +72,6 @@ open dist/AgentSweep.app
 - 快照另行保护最近两份。处理较早快照时，须另选内容完全相同的正式稿。不同版本会跳过。PPT 不自动清理。
 - 默认移到系统废纸篓。手动审查勾选「永久删除」并确认后无法恢复。自动清理只移到废纸篓。**监控占用、候选大小与实际释放量是三个不同的数值。** 清空废纸篓前请确认不再需要恢复。
 
-[安全边界](SECURITY.md) · [隐私](PRIVACY.md) · [规则格式](Rules/README.md) · [AGPL-3.0-only](LICENSE) · [上游致谢](NOTICE.md)
+[安全边界](SECURITY.md) · [隐私](PRIVACY.md) · [规则格式](Rules/README.md) · [PineJetty 1.2 (PJ-1.2)](LICENSE) · [上游致谢](NOTICE.md)
 
 清理测试使用了隔离数据和模拟废纸篓，真实文件恢复及 Windows 真机体验仍需验证。项目独立维护，与所列应用厂商无隶属关系。

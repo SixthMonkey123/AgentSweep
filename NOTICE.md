@@ -1,15 +1,7 @@
-# AgentSweep 1.0.0
+# PineJetty 1.2.0
 
-Copyright (c) 2026 AgentSweep contributors
-Maintained and published by [SixthMonkey123](https://github.com/SixthMonkey123).
-
-Modified 2026-12-28. Added license viewers and source links to both clients, updated the Windows installer and changed the license of the combined release. AgentSweep 1.0.0 as a whole is free software under the GNU Affero General Public License, version 3 only (SPDX: AGPL-3.0-only). You may modify and redistribute it under those terms. It comes without warranty. See the accompanying LICENSE for the full terms.
-
-[Corresponding source](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-source.tar.gz) · [Versioned tree](https://github.com/SixthMonkey123/AgentSweep/tree/v1.0.0)
-
-The MIT grant on code published under MIT through v0.5.0 remains in force. Its original notice and the notices for the two directly adapted components are preserved in LICENSES.txt (Resources/LICENSES.txt in the repository). Dependency terms remain unchanged. RustNotices.txt lists Rust dependency licenses. Windows builds also include LLVM-LICENSE.txt.
-
-本版整体按 GNU AGPL 第 3 版发布，可依据许可修改及再分发，不提供担保。历史版本中按 MIT 发布的代码保留原授权。原有署名、许可及第三方声明随包提供。源码包和安装包位于同一版本的下载页。
+青松坞 PineJetty by TidyDock Lab. Licensed by TidyDock Lab (SixthMonkey123) for the new material under PJ-1.2 (source-available, NOT OSI open source). Formerly AgentSweep.
+Copyright (c) 2026 AgentSweep contributors. Changes in 1.2.0 tighten licensing to personal noncommercial free only; all commercial, enterprise, distribution, resale, embedding, and hosting uses require a separate paid 1-year PJ-1.2 license code with offline RSA verification and expiry checking. Prior rights remain intact: PineJetty v1.1.0 retains PJ-1.1-r2, AgentSweep v1.0.0 retains AGPL-3.0-only at https://github.com/SixthMonkey123/PineJetty/tree/v1.0.0, and MIT releases through v0.5.0 retain their terms. Upstream notices remain in LICENSES.txt and RustNotices.txt. Windows bundles also include LLVM-LICENSE.txt.
 
 # Acknowledgments
 

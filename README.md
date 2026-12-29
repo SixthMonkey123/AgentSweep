@@ -1,18 +1,18 @@
-# AgentSweep
+# 青松坞 PineJetty
 
 **See which AI app is filling your disk, open the folder, then decide what to keep.**
 
 [简体中文](README.zh-CN.md) · [Safety](SECURITY.md) · [Contribute a rule](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
 
-AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
+PineJetty is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
 
-## 1.0.0 · About & licenses
+## PineJetty 1.2.0
 
-Maintained by [SixthMonkey123](https://github.com/SixthMonkey123). This release as a whole uses the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Commercial use is allowed. If you distribute binaries, provide Corresponding Source under section 6. If you modify this program and your version supports remote network interaction, prominently offer those remote users access to its Corresponding Source at no charge under section 13.
+Source-available license (`PJ-1.2` — **NOT** an OSI-approved open-source license). **Personal noncommercial use is free.** ALL commercial use — including company-internal work, R&D, employment, freelance/paid projects, paid courses, and client deliverables — and ALL redistribution, resale, OEM/product embedding, and hosted/SaaS offerings are **strictly prohibited without prior approval, payment, and an official 1-year `PJ-1.2` license code** from TidyDock Lab. [Request a commercial license](https://www.tidydocklab.com/register/), then paste the issued code on macOS or Windows to verify offline. See [terms](LICENSE).
 
-The original MIT grant on earlier MIT code through v0.5.0 remains in force. See the [preserved notices](Resources/LICENSES.txt) and [credits](NOTICE.md). Open About & licenses in the macOS app or status menu, or the Windows storage toolbar or tray menu.
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.2.0) · [Historical licenses / 历史授权](NOTICE.md)
 
-**[Latest release v1.0.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v1.0.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-macOS-arm64.zip) · [Windows x64 preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-Windows-x64.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/SHA256SUMS.txt) · [Corresponding source](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-source.tar.gz)
+Disconnect hooks and quit AgentSweep before upgrading. Reconnect them in PineJetty. The existing settings directory is preserved. Run one copy at a time.
 
 ## 0.5.0 · Deep review
 
@@ -49,10 +49,10 @@ One 383 MB presentation generated 80 temporary editing directories and 70 PPTX s
 
 ```sh
 /bin/zsh build.zsh
-open dist/AgentSweep.app
+open dist/PineJetty.app
 ```
 
-Finish active tasks. Open the extracted app and choose **Install & open** for both installation and upgrades. The app updates ~/Applications/AgentSweep.app or reuses an existing /Applications/AgentSweep.app. Avoid Finder’s Keep Both. Remove the downloaded copy after installation.
+Finish active tasks. Open the extracted app and choose **Install & open** for both installation and upgrades. The app updates ~/Applications/PineJetty.app or reuses an existing /Applications/PineJetty.app. Avoid Finder’s Keep Both. Remove the downloaded copy after installation.
 
 On first migration, settings are backed up in ~/Library/Application Support/AgentSweep/Backups. Monitors and history are merged. Check login launch and re-enable any legacy automatic cleanup that you still want. The legacy assistant moves to Trash after verification. The local build is ad hoc signed and has no Apple notarization. The menu bar icon remains after closing the window. Right-click to quit. Language follows the first preferred system language (Chinese or English). Login launch is optional.
 
@@ -70,6 +70,6 @@ Manual review defaults to Trash. Permanent deletion requires explicit selection 
 
 - [Source map and release process](docs/RELEASING.md)
 - [Rule format](Rules/README.md) · [Privacy](PRIVACY.md)
-- [AGPL-3.0-only](LICENSE) · [Upstream credits and notices](NOTICE.md)
+- [PineJetty 1.2 (PJ-1.2)](LICENSE) · [Upstream credits and notices](NOTICE.md)
 
 Independent project, unaffiliated with the monitored vendors. Cleanup tests use disposable data and simulated Trash. Real-file recovery and Windows device validation remain open.

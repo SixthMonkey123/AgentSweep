@@ -1,10 +1,10 @@
 # 任务和文件 · Tasks and files
 
-## 1.0.0 · 关于与许可 / About & licenses
+## 1.2.0 · 关于与许可 / About & licenses
 
-macOS 应用菜单及菜单栏右键菜单、Windows 工具栏及托盘菜单都提供许可说明和源码入口。查看许可不需要联网。
+macOS 应用菜单及菜单栏右键菜单、Windows 工具栏及托盘菜单都提供许可说明和源码入口。查看许可不需要联网。仅个人非商用可直接选用。任何商用、企业内部使用、分发与转售须先在官网提交申请，付款签约后粘贴 1 年期 `PJ-1.2` 商用授权码离线验证（含到期日校验）。
 
-View license texts offline or open the versioned source from the macOS application or status menu, or the Windows toolbar or tray menu.
+View license texts offline or open the versioned source from the macOS application or status menu, or the Windows toolbar or tray menu. Only personal noncommercial use is free; commercial, enterprise, distribution, and resale uses require a paid 1-year `PJ-1.2` license code verified offline.
 
 ## 深度清理（0.5.0）
 
@@ -17,7 +17,7 @@ View license texts offline or open the versioned source from the macOS applicati
 
 ## 使用
 
-1. Mac 解压后双击 AgentSweep，选「安装并打开」。Windows 解压后双击 Install.cmd。后续升级重复相同步骤。顶部切换缓存监控、任务看板和磁盘管理。新功能默认不会接入任何 Agent。
+1. Mac 解压后双击 PineJetty，选「安装并打开」。Windows 解压后双击 Install.cmd。后续升级重复相同步骤。顶部切换缓存监控、任务看板和磁盘管理。新功能默认不会接入任何 Agent。
 2. 在任务看板点选要连接的来源，确认后再开一个会话。Codex 桌面端在设置中审核 Hooks，CLI 用 /hooks 检查并信任自己核对过的命令。其他应用可能需要重启或允许回调。按钮表示配置状态，第一条任务出现后才能确认实际收到事件。
 3. 任务列表每约 4 秒更新，按来源和会话显示最近一轮，最多 256 条。明确要求你处理、本轮结束、失败和中断可触发提醒。权限检查超过 8 秒且未收到后续信号时标为授权结果未知，不催办。原应用仍负责审批。Mac 点击浮窗、Windows 点击托盘通知可回到看板。首次同步不补发，短暂的中间状态可能被合并。应用退出期间不弹窗。
 4. “写入记录”来自部分成功回调里明确给出的本地文件路径，最多 24 个。命令行工具或未提供路径的客户端可能没有记录。“同期文件”按工作目录和本轮时间检索，可能包含其他任务的修改。请先核对范围。暂停 运行、检查权限或等待确认超过 30 分钟无信号会转到「待核实」。按需点击顶部分类过滤。Mac 的 Dock 角标仅统计明确待处理项，关闭窗口后仍可从 Dock 或菜单栏唤回。没有结束事件时，无法保证状态准确。Mac 遇到活跃、待确认、未知或读取异常时暂停新一轮自动清理。先核实，再移出未知项。
@@ -49,7 +49,7 @@ View license texts offline or open the versioned source from the macOS applicati
 
 ## English
 
-Extract and open AgentSweep on Mac or Install.cmd on Windows. Repeat for in-place upgrades. Select **Tasks**, connect each source separately, review its command in the client and start a new session. Codex CLI supports /hooks. Click an enabled source again before moving or uninstalling the app. This removes the helper entries and that source's task records. Keep a backup of custom JSON settings. Hook integration stores an absolute executable path and reformats JSON. The table above lists configuration paths. DeepSeek reads recent local logs only with opt-in. Doubao supports storage monitoring only.
+Extract and open PineJetty on Mac or Install.cmd on Windows. Repeat for in-place upgrades. Select **Tasks**, connect each source separately, review its command in the client and start a new session. Codex CLI supports /hooks. Click an enabled source again before moving or uninstalling the app. This removes the helper entries and that source's task records. Keep a backup of custom JSON settings. Hook integration stores an absolute executable path and reformats JSON. The table above lists configuration paths. DeepSeek reads recent local logs only with opt-in. Doubao supports storage monitoring only.
 
 The board shows the latest turn per session. Ended means the turn stopped. Some prompts and failures have no distinct event. Running or waiting sessions go to Unconfirmed after 30 minutes of silence. Permission checks alone do not trigger an alert. The Mac Dock badge counts explicit requests. Enabled Codex monitoring also checks lifecycle metadata in recent local rollouts, sampling at most the first 1 MiB and last 2 MiB. Incomplete or long records can be missed. Return to the client to confirm. Writes lists explicit paths from supported file tools. Related files uses a time window and can include unrelated changes.
 

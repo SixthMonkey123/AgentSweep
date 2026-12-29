@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p .build
           swiftc -swift-version 5 $(find Sources -name '*.swift' ! -name main.swift) Tests/DeepReviewTests.swift -o "$RUNNER_TEMP/test-deep"
-          cp dist/AgentSweep.app/Contents/MacOS/agentsweep-core "$RUNNER_TEMP/"
+          cp dist/PineJetty.app/Contents/MacOS/agentsweep-core "$RUNNER_TEMP/"
           HOME="$PWD/.build/review-test-$(uuidgen)" "$RUNNER_TEMP/test-deep" --packaged
       - name: Test synthetic duplicate safeguards
         run: |

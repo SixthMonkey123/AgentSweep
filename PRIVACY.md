@@ -4,7 +4,7 @@
 
 Deep review checks known paths and recent activity locally. No external model is called. Mac Trash batches contain a private original-path manifest.
 
-No analytics, cloud sync, automatic model calls or automatic update service in AgentSweep. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Migration backups stay under the Backups subfolder until removed manually. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
+No analytics, cloud sync, automatic model calls or automatic update service in PineJetty. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Migration backups stay under the Backups subfolder until removed manually. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
 
 Only connecting an agent enables task collection. User-level JSON hook settings receive a command pointing at the installed helper. DeepSeek and enabled Codex monitoring read recent local session logs for lifecycle metadata. Disconnect to stop this check. Input may contain chat text, but the board stores only hashed identifiers, source, status, timestamps, working directory and explicitly reported file paths under ~/.agentsweep. Hook records may continue to update while the window or app is closed. Disconnect before uninstalling. Never attach state, private logs or configuration files to issues.
 
@@ -21,3 +21,10 @@ Disk Management uses no model by default. Discovery lists models on 127.0.0.1:11
 选择 Codex 不会发出分析请求。逐次确认后，AgentSweep 将预览的提示交给本机 CLI，通过既有登录向 OpenAI 请求建议，可能消耗套餐或 API 额度。CLI 另附认证、模型、系统指令与运行环境信息（如临时工作目录和平台）。预览只展示应用提供的提示。AgentSweep 不读取密钥值，不把候选文件名、路径、哈希或正文交给 CLI。CLI 使用临时工作目录和只读模式，额外限制用户目录访问。临时请求、回复和数据库在正常结束或超时后移除。服务端数据处理遵循所用账户的条款。
 
 On Mac, each direct call requires approval. The native Codex CLI sends the preview to OpenAI using its existing login and may incur usage charges. The CLI adds authentication, model, instruction and runtime context such as the temporary working directory and platform. The app preview covers the supplied prompt only. AgentSweep does not read secret values or supply candidate names, paths, hashes or file bodies. A child-process profile restricts access to home directories. Temporary request, reply and database files are removed on normal exit or timeout. Provider retention depends on your account.
+
+
+## 商用授权申请 / Commercial license application
+
+使用选择和 1 年期离线授权码仅保存在本地，验证（含到期日校验）不联网。点击「申请商用/转售授权」会打开系统浏览器。仅在用户主动提交申请时，官网私有台账才会保存所填的使用主体、商务联系方式（微信号/邮箱/电话，用于核验与报价）、授权用途、规模/备注（选填）、提交时间、条款版本（PJ-1.2）及随机请求编号。服务不会自动签发商用授权码，也不读取本地项目文件或设备编号。在许可方审批前，可凭申请回执中的撤销凭据随时撤销申请并删除记录。
+
+The app stores your selection and 1-year license code locally and verifies signatures and expiry dates offline. Choosing to request a license opens your default browser. Only when you submit an inquiry does the website store your entity name, business contact (WeChat/email/phone for quoting), requested scope, optional note, timestamp, terms version (PJ-1.2), and random request ID in a private ledger. The server never auto-issues commercial codes and never reads local project files or device IDs. Pending applications may be withdrawn and deleted using the request ID on the registration page.

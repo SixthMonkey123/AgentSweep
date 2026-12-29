@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 // Copyright (c) 2026 AgentSweep contributors
 import SwiftUI
 
@@ -11,7 +11,7 @@ struct LicenseView: View {
 
     var title: String {
       switch self {
-      case .license: return "AGPLv3"
+      case .license: return L("使用许可", "Terms")
       case .credits: return L("致谢", "Credits")
       case .upstream: return L("历史与上游许可", "Earlier & upstream licenses")
       case .dependencies: return L("引擎依赖", "Engine dependencies")
@@ -30,17 +30,21 @@ struct LicenseView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
-        Text("AgentSweep " + (version ?? "")).font(.title.bold())
+        Text("PineJetty " + (version ?? "")).font(.title.bold())
         Spacer()
-        let root = "https://github.com/SixthMonkey123/AgentSweep"
+        let root = "https://github.com/SixthMonkey123/PineJetty"
         if let url = URL(string: root + (version.map { "/tree/v" + $0 } ?? "")) {
           Link(L("查看对应源码", "Corresponding source"), destination: url)
         }
       }
       Text("Copyright (c) 2026 AgentSweep contributors").font(.callout)
-      Text(L("由 SixthMonkey123 维护发布。可按 AGPL-3.0-only 再分发，不提供担保。",
-             "Maintained by SixthMonkey123. Redistribution under AGPL-3.0-only. No warranty."))
+      Text(L("仅个人非商用免费；任何商用、企业内部使用或转售均须先申请并付费授权。",
+             "Free for personal noncommercial use only. Commercial, enterprise, or resale use requires a paid license."))
         .fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
+      HStack {
+        Button(L("许可与授权", "License")) { _ = PineRegistration.choose() }
+        Link("TidyDock Lab", destination: URL(string: "https://www.tidydocklab.com/")!)
+      }
       Picker(L("许可文件", "License file"), selection: $selection) {
         ForEach(Document.allCases, id: \.self) { doc in Text(doc.title).tag(doc) }
       }.pickerStyle(.segmented).labelsHidden()

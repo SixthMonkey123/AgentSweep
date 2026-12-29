@@ -4,7 +4,7 @@ foreach ($file in Get-ChildItem Windows/*.ps1) {
     [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$errors)
     if ($errors) {throw $errors}
 }
-$viewer=Get-Content -Raw Windows/AgentSweep.ps1
+$viewer=Get-Content -Raw Windows/PineJetty.ps1
 $start=$viewer.IndexOf('function Add-SweepRoot')
 Invoke-Expression $viewer.Substring($start,$viewer.IndexOf('function Show-SweepFolders')-$start)
 $roots = [Collections.Generic.List[object]]::new()

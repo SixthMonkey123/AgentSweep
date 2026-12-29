@@ -165,7 +165,7 @@ struct BatchJudgeRequest: Identifiable {
     var lines = [String]()
     lines.append(
       L(
-        "你是 macOS 磁盘清理审查顾问。请对下面 AgentSweep 扫描出的 \(rows.count) 项文件/目录（来源：\(modeLabel)）进行深度判断，决定每项是「delete（可安全移入废纸篓）」、「review（需人工先核对内容或确认任务已结束）」还是「keep（建议保留）」。",
+        "你是 macOS 磁盘清理审查顾问。请对下面 PineJetty 扫描出的 \(rows.count) 项文件/目录（来源：\(modeLabel)）进行深度判断，决定每项是「delete（可安全移入废纸篓）」、「review（需人工先核对内容或确认任务已结束）」还是「keep（建议保留）」。",
         "You are a macOS disk cleanup reviewer. Deeply evaluate these \(rows.count) items (mode: \(modeLabel)) and classify each as delete, review, or keep."))
     lines.append(
       L(
@@ -174,8 +174,8 @@ struct BatchJudgeRequest: Identifiable {
     if includeFileCallback {
       lines.append(
         L(
-          "\n【自动回传接口】\n请求包已保存在：\(reviewFile)\n如果你有写文件工具，请直接把最终 JSON 写入：\(verdictFile)（AgentSweep 正在监听并会自动加载），同时在对话里回复一份。",
-          "\n[Auto-Callback]\nTask packet: \(reviewFile)\nIf you have file-write tools, write the final JSON directly to: \(verdictFile) so AgentSweep auto-loads it, and also print it in chat."))
+          "\n【自动回传接口】\n请求包已保存在：\(reviewFile)\n如果你有写文件工具，请直接把最终 JSON 写入：\(verdictFile)（PineJetty 正在监听并会自动加载），同时在对话里回复一份。",
+          "\n[Auto-Callback]\nTask packet: \(reviewFile)\nIf you have file-write tools, write the final JSON directly to: \(verdictFile) so PineJetty auto-loads it, and also print it in chat."))
     }
     lines.append(
       "\n请仅返回严格 JSON（request_id 务必保持为 \"\(requestID)\"）：\n{\"request_id\":\"\(requestID)\",\"summary\":\"一句总体中文建议\",\"items\":[{\"id\":1,\"action\":\"delete|review|keep\",\"reason\":\"一句具体中文理由\"}]}\n")

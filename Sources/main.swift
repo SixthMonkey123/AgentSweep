@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 // Copyright (c) 2026 AgentSweep contributors
 // See Resources/LICENSES.txt for the original MIT grant on earlier code.
 import AppKit
@@ -28,7 +28,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self?.show()
       } label: {
         VStack(alignment: .leading, spacing: 6) {
-          Label("AgentSweep", systemImage: "bell.fill").foregroundStyle(sea)
+          Label("PineJetty", systemImage: "bell.fill").foregroundStyle(sea)
           Text(message).font(.headline)
         }.frame(width: 320, height: 80).background(
           .regularMaterial, in: RoundedRectangle(cornerRadius: 15))
@@ -43,9 +43,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     if let b = item.button {
       b.image = NSImage(
-        systemSymbolName: "sparkles", accessibilityDescription: L("AgentSweep", "AgentSweep"))
+        systemSymbolName: "sparkles", accessibilityDescription: L("青松坞 PineJetty", "PineJetty"))
       b.imagePosition = .imageLeading
-      b.toolTip = L("AgentSweep · 左键查看，右键菜单", "AgentSweep · Click to view, right-click for menu")
+      b.toolTip = L("PineJetty · 左键查看，右键菜单", "PineJetty · Click to view, right-click for menu")
       b.target = self
       b.action = #selector(clicked)
       b.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -54,7 +54,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       contentRect: NSRect(x: 0, y: 0, width: 1030, height: 725),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
-    window.title = L("AgentSweep", "AgentSweep")
+    window.title = L("青松坞 PineJetty", "PineJetty")
     window.isReleasedWhenClosed = false
     window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
     WorkspaceView(m: m, w: workspace).install(in: window)
@@ -72,7 +72,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       withTitle: L("关闭窗口", "Close window"), action: #selector(NSWindow.performClose(_:)),
       keyEquivalent: "w")
     submenu.addItem(
-      withTitle: L("退出 AgentSweep", "Quit AgentSweep"),
+      withTitle: L("退出 PineJetty", "Quit PineJetty"),
       action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     let appMenu = NSMenuItem()
@@ -98,7 +98,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     if NSApp.currentEvent?.type == .rightMouseUp {
       let menu = NSMenu()
       for (name, action) in [
-        (L("打开 AgentSweep", "Open AgentSweep"), #selector(show)),
+        (L("打开 PineJetty", "Open PineJetty"), #selector(show)),
         (L("重新扫描", "Rescan"), #selector(rescan)),
         (L("关于与许可", "About & licenses"), #selector(about)),
         (L("设置与记录", "Settings & history"), #selector(options)), (L("退出", "Quit"), #selector(quit)),
@@ -152,4 +152,8 @@ let app = NSApplication.shared
 let delegate = Delegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
+if !PineRegistration.ready {
+  let accepted = MainActor.assumeIsolated { PineRegistration.choose() }
+  if !accepted { exit(0) }
+}
 app.run()

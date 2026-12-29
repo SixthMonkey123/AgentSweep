@@ -91,8 +91,8 @@ func prepareLaunch() {
   let cli = CommandLine.arguments.contains("--install")
   do {
     let source = Bundle.main.bundleURL.standardizedFileURL
-    let local = url(home + "/Applications/AgentSweep.app")
-    let system = url("/Applications/AgentSweep.app")
+    let local = url(home + "/Applications/PineJetty.app")
+    let system = url("/Applications/PineJetty.app")
     let target = fm.fileExists(atPath: system.path) ? system : local
     var redundant = [URL]()
     if target.path == system.path && fm.fileExists(atPath: local.path) { redundant.append(local) }
@@ -100,7 +100,7 @@ func prepareLaunch() {
     if [system, local].contains(where: {
       $0.deletingLastPathComponent().path == source.deletingLastPathComponent().path
     }),
-      source.lastPathComponent.range(of: #"^AgentSweep [0-9]+\.app$"#, options: .regularExpression)
+      source.lastPathComponent.range(of: #"^PineJetty [0-9]+\.app$"#, options: .regularExpression)
         != nil
     {
       redundant.append(source)
@@ -114,7 +114,7 @@ func prepareLaunch() {
         NSApp.activate(ignoringOtherApps: true)
         guard
           ask(
-            L("安装或更新 AgentSweep？", "Install or update AgentSweep?"),
+            L("安装或更新 PineJetty？", "Install or update PineJetty?"),
             target.path + "\n"
               + L(
                 "将退出正在运行的版本，合并设置，旧的「Agent 缓存助手」会移至废纸篓。请先结束正在执行的任务。",
@@ -143,7 +143,7 @@ func prepareLaunch() {
       FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
     } else {
       _ = NSApplication.shared
-      ask("AgentSweep", error.localizedDescription)
+      ask("PineJetty", error.localizedDescription)
     }
     exit(1)
   }

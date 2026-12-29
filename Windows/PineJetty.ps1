@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: AGPL-3.0-only
+﻿# SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 # See LICENSES.txt for the original MIT grant on earlier code.
 # Windows PowerShell 5.1, STA. Read-only cache preview.
 Add-Type -AssemblyName System.Windows.Forms
@@ -11,15 +11,17 @@ function Get-SweepText([string]$Chinese, [string]$English) {
 $guard = New-Object System.Threading.Mutex($false,'Local\org.agentsweep.desktop')
 try { $owned = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
 if (!$owned) {
-    [void][Windows.Forms.MessageBox]::Show((Get-SweepText '已在运行或升级，请检查系统托盘。' 'Already running or upgrading. Check the system tray.'),'AgentSweep')
+    [void][Windows.Forms.MessageBox]::Show((Get-SweepText '已在运行或升级，请检查系统托盘。' 'Already running or upgrading. Check the system tray.'),'PineJetty')
     exit 0
 }
 try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
-$form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'AgentSweep.ico'))
-$sweepVersion = '1.0.0'
-$form.Text = "AgentSweep $sweepVersion · " + (Get-SweepText 'Windows 只读预览' 'Windows read-only preview')
+$form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
+$sweepVersion = '1.2.0'
+ . (Join-Path $PSScriptRoot 'Registration.ps1')
+if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
+$form.Text = (Get-SweepText '青松坞 ' '') + "PineJetty $sweepVersion · " + (Get-SweepText 'Windows 只读预览' 'Windows read-only preview')
 $form.ClientSize = New-Object System.Drawing.Size(930,530)
 $form.StartPosition = 'CenterScreen'
 $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI',10)

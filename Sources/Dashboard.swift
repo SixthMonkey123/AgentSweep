@@ -32,7 +32,7 @@ struct Sidebar: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         Image(systemName: "internaldrive.fill").font(.title2).foregroundStyle(sea)
-        Text(L("AgentSweep", "AgentSweep")).font(.title3.bold())
+        Text(L("青松坞 PineJetty", "PineJetty")).font(.title3.bold())
         Spacer()
         Menu {
           Button(L("添加应用…", "Add app…")) { model.choose(true) }

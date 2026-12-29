@@ -24,7 +24,7 @@ func verifySignature(_ app: URL) throws {
   try process.run()
   process.waitUntilExit()
   guard process.terminationStatus == 0 else {
-    throw UpgradeError("AgentSweep signature check failed")
+    throw UpgradeError("PineJetty signature check failed")
   }
 }
 
@@ -39,16 +39,16 @@ func swapIn(_ stage: URL, _ target: URL, replacing: Bool) throws {
 }
 
 func install(source: URL, target: URL, redundant: [URL]) throws {
-  let build = try checkBundle(source, id: currentID, executable: "AgentSweep")
+  let build = try checkBundle(source, id: currentID, executable: "PineJetty")
   let replacing = fm.fileExists(atPath: target.path)
   if replacing {
-    let installed = try checkBundle(target, id: currentID, executable: "AgentSweep")
+    let installed = try checkBundle(target, id: currentID, executable: "PineJetty")
     guard build >= installed else {
       throw UpgradeError(L("已安装更新版本。", "A newer build is already installed."))
     }
   }
   for path in redundant {
-    let version = try checkBundle(path, id: currentID, executable: "AgentSweep")
+    let version = try checkBundle(path, id: currentID, executable: "PineJetty")
     guard version <= build, fm.isDeletableFile(atPath: path.path) else {
       throw UpgradeError(L("有更新版本或没有移除权限。", "Newer build or insufficient permission. ") + path.path)
     }
@@ -66,7 +66,7 @@ func install(source: URL, target: URL, redundant: [URL]) throws {
   let staging = parent.appendingPathComponent(".sweep-" + UUID().uuidString)
   try fm.createDirectory(
     at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-  let copy = staging.appendingPathComponent("AgentSweep.app")
+  let copy = staging.appendingPathComponent("PineJetty.app")
   // Keep a previous build if recovery fails.
   var keepPrevious = false
   defer { if !keepPrevious { try? fm.removeItem(at: staging) } }
@@ -86,7 +86,7 @@ func install(source: URL, target: URL, redundant: [URL]) throws {
     keepPrevious = replacing
     do {
       try verifySignature(target)
-      guard try checkBundle(target, id: currentID, executable: "AgentSweep") == build else {
+      guard try checkBundle(target, id: currentID, executable: "PineJetty") == build else {
         throw UpgradeError("Installed version mismatch")
       }
     } catch {
@@ -104,7 +104,7 @@ func install(source: URL, target: URL, redundant: [URL]) throws {
     }
   }
   for extra in redundant {
-    let link = url(home + "/Desktop/AgentSweep.app")
+    let link = url(home + "/Desktop/PineJetty.app")
     if (try? fm.destinationOfSymbolicLink(atPath: link.path)) == extra.path {
       try fm.removeItem(at: link)
       try fm.createSymbolicLink(at: link, withDestinationURL: target)
@@ -116,7 +116,7 @@ func install(source: URL, target: URL, redundant: [URL]) throws {
     let replaceLink = (try? fm.destinationOfSymbolicLink(atPath: link.path)) == old.path
     try fm.trashItem(at: old, resultingItemURL: nil)
     if replaceLink {
-      let newLink = url(home + "/Desktop/AgentSweep.app")
+      let newLink = url(home + "/Desktop/PineJetty.app")
       if !fm.fileExists(atPath: newLink.path) {
         try fm.createSymbolicLink(at: newLink, withDestinationURL: target)
       }

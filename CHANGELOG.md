@@ -1,4 +1,26 @@
-# [1.0.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v1.0.0) · 2026-12-28
+# 青松坞 PineJetty 1.2.0 by TidyDock Lab
+
+本版本升级为**源码可见许可 `PJ-1.2`（非 OSI 标准开源许可）**。**仅个人非商用免费**；任何企业内部使用、团队部署、个人接单、付费客户交付等商用用途，以及一切分发、转售、OEM 嵌入与托管服务，未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后签发 **1 年期** 离线授权码，macOS 与 Windows 双端支持离线验签与到期日校验。旧版 `PJ-1.1-r2` 免费回执不再适用于 1.2.0。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.0/LICENSE)。
+
+Source-available license **`PJ-1.2`** (NOT an OSI-approved open-source license). **Personal noncommercial use is free only.** All commercial, enterprise, freelance, distribution, resale, embedding, and hosting uses require prior approval, payment, and an official **1-year** `PJ-1.2` license code from TidyDock Lab ([request license](https://www.tidydocklab.com/register/)). Both macOS and Windows verify signatures and expiry dates offline. Legacy `PJ-1.1-r2` codes are not accepted on 1.2.0. See [terms](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.0/LICENSE).
+
+历史版本授权保持不变（`v1.1.0`：`PJ-1.1-r2`；`v1.0.0`：`AGPL-3.0-only`；`v0.5.0` 及此前：`MIT`）。macOS 15+ arm64 为临时签名，未经公证。Windows 10/11 x64 为只读预览，安装和界面尚未在 Windows 真机验证。
+
+[官网 / Website](https://www.tidydocklab.com/) · [历史授权 / Notices](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.0/NOTICE.md)
+
+# [1.1.0](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.1.0) · 2026-12-29
+
+个人非商用免费。企业内部办公、个人接单等商用请先[免费登记](https://www.tidydocklab.com/register/)。按主体和用途登记一次，在两端粘贴回执码即可离线验证。分发、转售、嵌入与托管按相应用途登记后免费授权。修改版须向使用者免费提供对应源码。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.1.0/LICENSE)。
+
+Personal noncommercial use is free. [Register free](https://www.tidydocklab.com/register/) before business use, including internal work. Paste the signed code on either platform to verify offline. Distribution, resale, embedding and hosting are free after registration for those purposes. Provide users of modified versions with free access to the corresponding source. See [terms](https://github.com/SixthMonkey123/PineJetty/blob/v1.1.0/LICENSE).
+
+本版源代码可查阅。历史版本保留原许可。先停用旧版回调并退出 AgentSweep，再安装 PineJetty 并重新接入。保留旧设置路径。macOS 15+ arm64 为临时签名，未经公证。Windows 10/11 x64 为只读预览，完整解压后使用 Install.cmd 或 PineJetty.cmd，安装和界面尚未在 Windows 真机验证。
+
+Prior licenses remain unchanged. Disconnect callbacks and quit AgentSweep before installing PineJetty. Reconnect afterwards. The macOS arm64 build is ad hoc signed and not notarized. Windows x64 is a read-only preview. The installer and UI have not been tested on Windows hardware.
+
+[官网 / Website](https://www.tidydocklab.com/) · [历史授权 / Notices](https://github.com/SixthMonkey123/PineJetty/blob/v1.1.0/NOTICE.md)
+
+# [1.0.0](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.0.0) · 2026-12-28
 
 - AgentSweep 1.0.0 作为整体按 GNU AGPL 第 3 版授权（AGPL-3.0-only）。v0.5.0 和此前按 MIT 发布的版本保留原授权。原代码及上游组件的许可与署名随包提供。
 - macOS 应用菜单、菜单栏图标右键菜单，以及 Windows 缓存工具栏和托盘菜单新增「关于与许可」。可离线查看许可证，或打开该版本的源码。
@@ -6,7 +28,7 @@
 
 The 1.0.0 release is licensed as a whole under AGPL-3.0-only. Earlier MIT releases retain their original terms. Both clients include license texts, credits and a source link. Windows remains a read-only preview. Both platforms use build 13.
 
-# [0.5.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.5.0)
+# [0.5.0](https://github.com/SixthMonkey123/PineJetty/releases/tag/v0.5.0)
 
 相比 v0.4.1，缓存监控按应用标出 3 GB 和 5 GB 两档占用，并提示近 24 小时内增长达到 500 MB 的应用。Mac 统计硬链接时只计一次。超过阈值不会触发深度清理。
 
@@ -20,13 +42,13 @@ Since v0.4.1, Storage flags apps at 3 GB and 5 GB and highlights growth of 500 M
 - Mac requires explicit selection, rechecks changes and file use, and records original paths in Trash. Offline resources and tool output require separate consent. Recovery snapshots are read-only.
 - Windows offers read-only review and double-click reveal. Offline resources and editor backups now carry clearer warnings.
 
-# [0.4.1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.1)
+# [0.4.1](https://github.com/SixthMonkey123/PineJetty/releases/tag/v0.4.1)
 
 补齐 WorkBuddy 国内版、国际版和 Codex 内置浏览器的缓存统计。新增目录仅监控，不参与清理。修复了批量复核长文本时可能卡住的问题，并在重新打包时更新 macOS 校验值。
 
 Storage monitoring now counts embedded browser caches in both WorkBuddy editions and Codex. Newly tracked folders are read-only. This patch also fixes stalled batch reviews with long inputs or replies and refreshes the macOS checksum on rebuild.
 
-# [0.4.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.4.0) · Open-Source Local Edition
+# [0.4.0](https://github.com/SixthMonkey123/PineJetty/releases/tag/v0.4.0) · Open-Source Local Edition
 
 First full local open-source release combining Storage monitoring, Task board, and Disk Management (without remote relay or cloud services).
 
@@ -75,7 +97,7 @@ First full local open-source release combining Storage monitoring, Task board, a
 - 0.4 · Office text versions, sampled videos and task-related files / 文稿、视频和任务文件关联
 - macOS 15+ arm64 and Windows x64 preview. FFmpeg optional. See [setup and limitations](docs/WORKSPACE.md).
 
-# [0.1.0-rc1](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.1.0-rc1) · Pre-release
+# [0.1.0-rc1](https://github.com/SixthMonkey123/PineJetty/releases/tag/v0.1.0-rc1) · Pre-release
 
 First public candidate, versioned separately from the local prototype.
 

@@ -1,6 +1,6 @@
-﻿# SPDX-License-Identifier: AGPL-3.0-only
+﻿# SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 # See LICENSES.txt for the original MIT grant on earlier code.
-# AgentSweep native task and search panels. Windows PowerShell 5.1
+# PineJetty native task and search panels. Windows PowerShell 5.1
 $engine = Join-Path $PSScriptRoot 'agentsweep-core.exe'
 $tabs = New-Object Windows.Forms.TabControl
 $tabs.Dock = 'Fill'
@@ -44,7 +44,7 @@ function Show-SweepAbout {
     if (!$form.Enabled) {return}
     $about = New-Object Windows.Forms.Form
     try {
-        $about.Text = "$aboutTitle · AgentSweep $sweepVersion"
+        $about.Text = "$aboutTitle · PineJetty $sweepVersion"
         $about.Font = $form.Font
         $about.Icon = $form.Icon
         $about.StartPosition = 'CenterParent'
@@ -58,16 +58,16 @@ function Show-SweepAbout {
         $summaryLabel = New-Object Windows.Forms.Label
         $summaryLabel.AutoSize = $true
         $summaryLabel.Text = @(
-            ("AgentSweep $sweepVersion · " + (Get-SweepText '维护与发布' 'Maintained and published by') + ' SixthMonkey123')
+            ("PineJetty $sweepVersion · " + (Get-SweepText '维护与发布' 'Maintained and published by') + ' SixthMonkey123')
             'Copyright (c) 2026 AgentSweep contributors'
-            (Get-SweepText '本软件可按 GNU AGPL-3.0-only 条款修改及再分发，不提供任何担保。' 'You may modify and redistribute under GNU AGPL-3.0-only. No warranty.')
+            (Get-SweepText '仅个人非商用免费；任何商用、企业内部使用或转售须先付费授权。' 'Free for personal noncommercial use only. Commercial, enterprise, or resale use requires a paid license.')
         ) -join [Environment]::NewLine
         $header.Controls.Add($summaryLabel)
         $header.SetFlowBreak($summaryLabel,$true)
         $sourceLink = New-Object Windows.Forms.LinkLabel
         $sourceLink.AutoSize = $true
-        $sourceLink.Text = (Get-SweepText '对应源代码' 'Corresponding source') + " · GitHub / SixthMonkey123 / AgentSweep / v$sweepVersion"
-        $sourceLink.Add_LinkClicked({ Start-Process -FilePath "https://github.com/SixthMonkey123/AgentSweep/tree/v$sweepVersion" })
+        $sourceLink.Text = (Get-SweepText '对应源代码' 'Corresponding source') + " · GitHub / SixthMonkey123 / PineJetty / v$sweepVersion"
+        $sourceLink.Add_LinkClicked({ Start-Process -FilePath "https://github.com/SixthMonkey123/PineJetty/tree/v$sweepVersion" })
         $header.Controls.Add($sourceLink)
         foreach ($name in 'LICENSE','NOTICE.md','LICENSES.txt','RustNotices.txt','LLVM-LICENSE.txt') {
             $path = Join-Path $PSScriptRoot $name
@@ -86,6 +86,7 @@ function Show-SweepAbout {
     } finally { $about.Dispose() }
 }
 Add-SweepButton $aboutTitle {Show-SweepAbout}
+Add-SweepButton (Get-SweepText '许可与授权' 'License') { [void](Show-PineRegistration) }
 function Invoke-SweepCore([string[]]$argv) {
     $p=New-Object Diagnostics.Process
     $p.StartInfo.FileName=$engine
@@ -107,7 +108,7 @@ $buttons.Controls.Add($hint)
 $buttons.SetFlowBreak($hint,$true)
 $tray=New-Object Windows.Forms.NotifyIcon
 $tray.Icon=$form.Icon
-$tray.Text="AgentSweep $sweepVersion"
+$tray.Text="PineJetty $sweepVersion"
 $tray.Visible=$true
 $tray.ContextMenuStrip=New-Object Windows.Forms.ContextMenuStrip
 function Show-SweepWindow {$form.Show();$form.WindowState='Normal';$form.Activate()}
@@ -241,7 +242,7 @@ function Update-SweepBoard($reply) {
     $taskList.EndUpdate()
     $hint.Text=(1..4 | ForEach-Object {"$($filterBox.Items[$_]) $($counts[$_])"}) -join '     '
     if($reply.skipped){$hint.Text+="  ⚠ $($reply.skipped)"}
-    if($pending.Count){$tray.ShowBalloonTip(6000,'AgentSweep',(($pending | Select-Object -First 3) -join ' / '),'Info')}
+    if($pending.Count){$tray.ShowBalloonTip(6000,'PineJetty',(($pending | Select-Object -First 3) -join ' / '),'Info')}
     $script:lastTasks=$current
 }
 

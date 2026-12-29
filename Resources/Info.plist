@@ -5,9 +5,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>AgentSweep</string>
+	<string>PineJetty</string>
 	<key>CFBundleExecutable</key>
-	<string>AgentSweep</string>
+	<string>PineJetty</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
@@ -18,17 +18,17 @@
 		<string>zh-Hans</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>AgentSweep</string>
+	<string>PineJetty</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>1.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>13</string>
+	<string>16</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright (c) 2026 AgentSweep contributors. AGPL-3.0-only.</string>
+	<string>PineJetty by TidyDock Lab. See LICENSE and NOTICE.md.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

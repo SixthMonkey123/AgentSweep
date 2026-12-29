@@ -1,13 +1,11 @@
-# AgentSweep [1.0.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v1.0.0) · 2026-12-28
+# 青松坞 PineJetty 1.2.0 by TidyDock Lab
 
-- AgentSweep 1.0.0 作为整体按 GNU AGPL 第 3 版授权（AGPL-3.0-only）。v0.5.0 和此前按 MIT 发布的版本保留原授权。原代码及上游组件的许可与署名随包提供。
-- macOS 应用菜单、菜单栏图标右键菜单，以及 Windows 缓存工具栏和托盘菜单新增「关于与许可」。可离线查看许可证，或打开该版本的源码。
-- macOS 和 Windows 使用构建号 13。Windows 仍为只读预览，安装器会检查许可文件。保留原程序标识和已有设置路径。
+本版本升级为**源码可见许可 `PJ-1.2`（非 OSI 标准开源许可）**。**仅个人非商用免费**；任何企业内部办公、团队部署、个人接单、客户交付等商用用途，以及一切分发、转售、嵌入与托管服务，未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后签发 **1 年期** 离线授权码，双端离线验签并校验有效期。旧版 `PJ-1.1-r2` 免费回执不适用于 1.2.0。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.0/LICENSE)。
 
-The 1.0.0 release is licensed as a whole under AGPL-3.0-only. Earlier MIT releases retain their original terms. Both clients include license texts, credits and a source link. Windows remains a read-only preview. Both platforms use build 13.
+Source-available license **`PJ-1.2`** (NOT an OSI-approved open-source license). **Personal noncommercial use is free only.** All commercial, enterprise, freelance, distribution, resale, embedding, and hosting uses require prior approval, payment, and an official **1-year** `PJ-1.2` license code ([request license](https://www.tidydocklab.com/register/)). Both platforms verify RSA signatures and expiry dates offline. Legacy `PJ-1.1-r2` codes are not accepted on 1.2.0. See [terms](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.0/LICENSE).
 
-[Corresponding source / 对应源码](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-source.tar.gz) · [License](../LICENSE) · [Notices](../NOTICE.md) · [Build](RELEASING.md)
+历史版本保持原许可（`v1.1.0`：`PJ-1.1-r2`；`v1.0.0`：`AGPL-3.0-only`；`v0.5.0` 及此前：`MIT`）。从 AgentSweep 升级前先停用旧版回调并退出旧程序，安装 PineJetty 后重新接入。保留旧设置路径。macOS 15+ arm64 为临时签名，未经公证。Windows 10/11 x64 为只读预览，安装和界面尚未在 Windows 真机验证。
 
-macOS arm64 包为临时签名，未经 Apple 公证。Windows x64 版在 Mac 上交叉编译，尚未在 Windows 真机上验证安装和界面。升级前请保存任务并退出旧版。移动便携版前，先停用已接入的回调。
+Prior licenses remain unchanged. Disconnect callbacks and quit AgentSweep before installing PineJetty. Reconnect afterwards. The macOS arm64 build is ad hoc signed and not notarized. Windows x64 is a read-only preview. The installer and UI have not been tested on Windows hardware.
 
-The macOS arm64 archive is ad hoc signed and not notarized. The Windows x64 preview is cross-compiled. Its installer and desktop UI have not been validated on a Windows device. Save work and exit the previous version before upgrading. Disconnect hooks before moving a portable copy.
+[官网 / Website](https://www.tidydocklab.com/) · [历史授权 / Notices](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.0/NOTICE.md)

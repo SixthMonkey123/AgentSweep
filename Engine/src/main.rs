@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 // Copyright (c) 2026 AgentSweep contributors
 // See Resources/LICENSES.txt for the original MIT grant on earlier code.
 use serde::{Deserialize, Serialize};
