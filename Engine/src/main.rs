@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 AgentSweep contributors
+// See Resources/LICENSES.txt for the original MIT grant on earlier code.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as V, json};
 use sha2::{Digest, Sha256};

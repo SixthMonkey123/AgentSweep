@@ -24,7 +24,7 @@ if [[ -e dist/AgentSweep.app ]]; then
   mv dist/AgentSweep.app "$work/previous.app"
 fi
 mv "$product" dist/AgentSweep.app
-version="AgentSweep-0.5.0"
+version="AgentSweep-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
 archive="$version-macOS-$arch.zip"
 manifest="$version-SHA256SUMS.txt"
 ditto -c -k --keepParent --norsrc --noextattr dist/AgentSweep.app "$work/$archive"

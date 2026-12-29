@@ -1,4 +1,6 @@
-﻿# AgentSweep native task and search panels. Windows PowerShell 5.1
+﻿# SPDX-License-Identifier: AGPL-3.0-only
+# See LICENSES.txt for the original MIT grant on earlier code.
+# AgentSweep native task and search panels. Windows PowerShell 5.1
 $engine = Join-Path $PSScriptRoot 'agentsweep-core.exe'
 $tabs = New-Object Windows.Forms.TabControl
 $tabs.Dock = 'Fill'
@@ -10,7 +12,6 @@ $board = $tabs.TabPages.Add((Get-SweepText '任务看板' 'Tasks'))
 $files = $tabs.TabPages.Add((Get-SweepText '磁盘管理' 'Disk Management'))
 $form.MinimumSize = New-Object Drawing.Size(950,580)
 $form.ClientSize = New-Object Drawing.Size(1100,685)
-$form.Text = 'AgentSweep'
 function New-SweepTable($parent,$headings,$widths) {
     $table=New-Object Windows.Forms.ListView
     $table.View='Details'
@@ -38,6 +39,53 @@ function New-SweepAction($panel,$title,$action) {
     $b.Add_Click($action)
     $panel.Controls.Add($b)
 }
+$aboutTitle = Get-SweepText '关于与许可' 'About and license'
+function Show-SweepAbout {
+    if (!$form.Enabled) {return}
+    $about = New-Object Windows.Forms.Form
+    try {
+        $about.Text = "$aboutTitle · AgentSweep $sweepVersion"
+        $about.Font = $form.Font
+        $about.Icon = $form.Icon
+        $about.StartPosition = 'CenterParent'
+        $about.ClientSize = New-Object Drawing.Size(780,530)
+        $about.MinimumSize = New-Object Drawing.Size(600,420)
+        $pages = New-Object Windows.Forms.TabControl
+        $pages.Dock = 'Fill'
+        $about.Controls.Add($pages)
+        $header = New-SweepBar $about 115
+        $header.AutoSize = $true
+        $summaryLabel = New-Object Windows.Forms.Label
+        $summaryLabel.AutoSize = $true
+        $summaryLabel.Text = @(
+            ("AgentSweep $sweepVersion · " + (Get-SweepText '维护与发布' 'Maintained and published by') + ' SixthMonkey123')
+            'Copyright (c) 2026 AgentSweep contributors'
+            (Get-SweepText '本软件可按 GNU AGPL-3.0-only 条款修改及再分发，不提供任何担保。' 'You may modify and redistribute under GNU AGPL-3.0-only. No warranty.')
+        ) -join [Environment]::NewLine
+        $header.Controls.Add($summaryLabel)
+        $header.SetFlowBreak($summaryLabel,$true)
+        $sourceLink = New-Object Windows.Forms.LinkLabel
+        $sourceLink.AutoSize = $true
+        $sourceLink.Text = (Get-SweepText '对应源代码' 'Corresponding source') + " · GitHub / SixthMonkey123 / AgentSweep / v$sweepVersion"
+        $sourceLink.Add_LinkClicked({ Start-Process -FilePath "https://github.com/SixthMonkey123/AgentSweep/tree/v$sweepVersion" })
+        $header.Controls.Add($sourceLink)
+        foreach ($name in 'LICENSE','NOTICE.md','LICENSES.txt','RustNotices.txt','LLVM-LICENSE.txt') {
+            $path = Join-Path $PSScriptRoot $name
+            if ($name -eq 'LLVM-LICENSE.txt' -and ![IO.File]::Exists($path)) {continue}
+            $page = $pages.TabPages.Add($name)
+            $reader = New-Object Windows.Forms.RichTextBox
+            $reader.Dock = 'Fill'
+            $reader.ReadOnly = $true
+            $reader.MaxLength = [int]::MaxValue
+            $reader.DetectUrls = $false
+            try { $reader.Text = [IO.File]::ReadAllText($path) }
+            catch { $reader.Text = Get-SweepText '未能读取文件，请重新完整解压发行包。' 'Could not open this file. Extract the complete release archive again.' }
+            $page.Controls.Add($reader)
+        }
+        [void]$about.ShowDialog($form)
+    } finally { $about.Dispose() }
+}
+Add-SweepButton $aboutTitle {Show-SweepAbout}
 function Invoke-SweepCore([string[]]$argv) {
     $p=New-Object Diagnostics.Process
     $p.StartInfo.FileName=$engine
@@ -59,13 +107,14 @@ $buttons.Controls.Add($hint)
 $buttons.SetFlowBreak($hint,$true)
 $tray=New-Object Windows.Forms.NotifyIcon
 $tray.Icon=$form.Icon
-$tray.Text='AgentSweep'
+$tray.Text="AgentSweep $sweepVersion"
 $tray.Visible=$true
 $tray.ContextMenuStrip=New-Object Windows.Forms.ContextMenuStrip
 function Show-SweepWindow {$form.Show();$form.WindowState='Normal';$form.Activate()}
 $tray.Add_DoubleClick({Show-SweepWindow})
 $tray.Add_BalloonTipClicked({$filterBox.SelectedIndex=0;$tabs.SelectedTab=$board; Show-SweepWindow})
 [void]$tray.ContextMenuStrip.Items.Add((Get-SweepText '打开' 'Show'),$null,{Show-SweepWindow})
+[void]$tray.ContextMenuStrip.Items.Add($aboutTitle,$null,{Show-SweepWindow; Show-SweepAbout})
 [void]$tray.ContextMenuStrip.Items.Add((Get-SweepText '退出' 'Quit'),$null,{$script:quitting=$true;$form.Close()})
 $form.Add_FormClosing({
     if (!$script:quitting -and $_.CloseReason -eq 'UserClosing') {$_.Cancel=$true;$form.Hide()}

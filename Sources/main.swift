@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 AgentSweep contributors
+// See Resources/LICENSES.txt for the original MIT grant on earlier code.
 import AppKit
 import Carbon
 import SwiftUI
@@ -61,6 +64,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     m.present = { [weak self] in self?.show() }
     let main = NSMenu()
     let submenu = NSMenu()
+    let aboutItem = submenu.addItem(
+      withTitle: L("关于与许可", "About & licenses"), action: #selector(about), keyEquivalent: "")
+    aboutItem.target = self
+    submenu.addItem(.separator())
     submenu.addItem(
       withTitle: L("关闭窗口", "Close window"), action: #selector(NSWindow.performClose(_:)),
       keyEquivalent: "w")
@@ -93,6 +100,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       for (name, action) in [
         (L("打开 AgentSweep", "Open AgentSweep"), #selector(show)),
         (L("重新扫描", "Rescan"), #selector(rescan)),
+        (L("关于与许可", "About & licenses"), #selector(about)),
         (L("设置与记录", "Settings & history"), #selector(options)), (L("退出", "Quit"), #selector(quit)),
       ] {
         let entry = menu.addItem(withTitle: name, action: action, keyEquivalent: "")
@@ -104,6 +112,22 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     } else {
       show()
     }
+  }
+  private var licenseWindow: NSWindow?
+  @objc func about() {
+    if licenseWindow == nil {
+      let panel = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 680, height: 506),
+        styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+      panel.isReleasedWhenClosed = false
+      panel.title = L("关于与许可", "About & licenses")
+      panel.contentView = NSHostingView(rootView: LicenseView())
+      panel.contentMinSize = NSSize(width: 590, height: 400)
+      panel.center()
+      licenseWindow = panel
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    licenseWindow?.makeKeyAndOrderFront(nil)
   }
   @objc func quit() { NSApp.terminate(nil) }
   @objc func rescan() { m.refresh() }

@@ -1,11 +1,15 @@
-﻿# Per-user installer. Portable copies remain under the user's control.
+﻿# SPDX-License-Identifier: AGPL-3.0-only
+# See LICENSES.txt for the original MIT grant on earlier code.
+# Per-user installer. Portable copies remain under the user's control.
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:LOCALAPPDATA 'Programs'
 $target = Join-Path $root 'AgentSweep'
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 $link = Join-Path $desktop 'AgentSweep.lnk'
 $runtime = @('AgentSweep.cmd','AgentSweep.ps1','AgentSweep.ico','Workspace.ps1','agentsweep-core.exe','build.txt')
-$docs = @('README.md','LICENSE','NOTICE.md','PRIVACY.md','SECURITY.md','WORKSPACE.md','LICENSES.txt','RustNotices.txt','LLVM-LICENSE.txt')
+$licenses = @('LICENSE','NOTICE.md','LICENSES.txt','RustNotices.txt')
+$required = $runtime + $licenses
+$docs = @('README.md','PRIVACY.md','SECURITY.md','WORKSPACE.md','LLVM-LICENSE.txt')
 $guard = New-Object System.Threading.Mutex($false,'Local\org.agentsweep.desktop')
 try { $owned = $guard.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
 if (!$owned) { throw '请先从托盘退出 AgentSweep。Quit AgentSweep from the tray first.' }
@@ -15,7 +19,7 @@ try {
     $running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" |
         Where-Object { $_.CommandLine -match '(?i)[\\/]AgentSweep\.ps1(?:["\s]|$)' }
     if ($running) { throw '请先退出便携版。Quit the portable copy first.' }
-    foreach ($name in $runtime) {
+    foreach ($name in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) { throw "Missing $name" }
     }
     $build = [int](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'build.txt') -Raw)
@@ -32,7 +36,7 @@ try {
         }
         foreach ($entry in Get-ChildItem -LiteralPath $target -Force) {
             if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-                $entry.Name -notin ($runtime + $docs + '.agentsweep-install')) {
+                $entry.Name -notin ($required + $docs + '.agentsweep-install')) {
                 throw "Unknown file in installation folder $($entry.Name)"
             }
         }
@@ -44,9 +48,9 @@ try {
         throw "Existing shortcut points elsewhere $link"
     }
     [void](New-Item -Type Directory -Path $stage -Force)
-    foreach ($name in ($runtime + $docs)) {
+    foreach ($name in ($required + $docs)) {
         $from = Join-Path $PSScriptRoot $name
-        if (Test-Path -LiteralPath $from -PathType Leaf) {
+        if ($name -in $required -or (Test-Path -LiteralPath $from -PathType Leaf)) {
             Copy-Item -LiteralPath $from -Destination $stage
             if ((Get-FileHash -LiteralPath $from).Hash -ne (Get-FileHash -LiteralPath (Join-Path $stage $name)).Hash) {
                 throw "Copy failed $name"

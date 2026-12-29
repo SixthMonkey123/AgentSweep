@@ -6,11 +6,17 @@
 
 AgentSweep is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
 
+## 1.0.0 · About & licenses
+
+Maintained by [SixthMonkey123](https://github.com/SixthMonkey123). This release as a whole uses the [GNU Affero General Public License version 3 only](LICENSE) (AGPL-3.0-only). Commercial use is allowed. If you distribute binaries, provide Corresponding Source under section 6. If you modify this program and your version supports remote network interaction, prominently offer those remote users access to its Corresponding Source at no charge under section 13.
+
+The original MIT grant on earlier MIT code through v0.5.0 remains in force. See the [preserved notices](Resources/LICENSES.txt) and [credits](NOTICE.md). Open About & licenses in the macOS app or status menu, or the Windows storage toolbar or tray menu.
+
+**[Latest release v1.0.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v1.0.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-macOS-arm64.zip) · [Windows x64 preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-Windows-x64.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/SHA256SUMS.txt) · [Corresponding source](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-source.tar.gz)
+
 ## 0.5.0 · Deep review
 
 Storage → Deep review separates rebuildable caches, offline data and 45-day-old process files. macOS requires selection and confirmation. Offline data and tool output have separate warnings. Recovery snapshots and Windows results are read-only. See [restoration](docs/WORKSPACE.md).
-
-**[Latest release v0.5.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.5.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-macOS-arm64.zip) · [Windows x64 preview](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-Windows-x64.zip) · [Checksums](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/SHA256SUMS.txt)
 
 Since v0.4.1, Storage flags apps at 3 GB and 5 GB and highlights growth of 500 MB within 24 hours. macOS counts hard-linked files once. These thresholds never trigger deep cleanup.
 
@@ -39,7 +45,7 @@ One 383 MB presentation generated 80 temporary editing directories and 70 PPTX s
 
 ## Build locally
 
-**macOS 15+**, Xcode with the macOS SDK and Swift 6 toolchain. Build on your target CPU. The release candidate was built on Apple silicon. Install current stable Rust. The first build fetches locked dependencies.
+**macOS 15+**, Xcode with the macOS SDK and Swift 6 toolchain. Build on your target CPU. The macOS release targets Apple silicon. Install current stable Rust. A Git checkout fetches locked dependencies on first build. The release source tarball includes them.
 
 ```sh
 /bin/zsh build.zsh
@@ -64,6 +70,6 @@ Manual review defaults to Trash. Permanent deletion requires explicit selection 
 
 - [Source map and release process](docs/RELEASING.md)
 - [Rule format](Rules/README.md) · [Privacy](PRIVACY.md)
-- [MIT](LICENSE) · [Upstream credits and notices](NOTICE.md)
+- [AGPL-3.0-only](LICENSE) · [Upstream credits and notices](NOTICE.md)
 
-Independent project, unaffiliated with the monitored vendors. This is a release candidate. The destructive-path review and Windows device validation remain open.
+Independent project, unaffiliated with the monitored vendors. Cleanup tests use disposable data and simulated Trash. Real-file recovery and Windows device validation remain open.

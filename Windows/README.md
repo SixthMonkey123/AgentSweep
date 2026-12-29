@@ -1,6 +1,17 @@
-# AgentSweep for Windows x64 · 候选版
+# AgentSweep 1.0.0 for Windows x64 · 只读预览 / Read-only preview
 
-0.5.0 · 缓存监控 → 深度复核。45 天筛选工具输出、日志和历史快照，网页缓存不限时间。只读，双击打开所在位置。手动移走离线资源可能影响离线使用，移走工具输出可能让旧对话丢失详情。占用达到 3 GB、5 GB 或同次运行中 24 小时内增长 500 MB 时标记。关闭程序后不保留 Windows 增长记录。
+## 关于与许可 / About and license
+
+维护与发布 / Maintained and published by SixthMonkey123 · Build 13
+[1.0.0 对应源代码 / Corresponding source](https://github.com/SixthMonkey123/AgentSweep/tree/v1.0.0)
+
+在「缓存监控」中点击「关于与许可」，或右键托盘图标选择同名菜单。可离线查看本版 AGPL-3.0-only 许可全文、原 MIT 许可和第三方声明。点击源码链接才会在浏览器中打开 GitHub。先前以 MIT 许可发布的版本保留原许可。
+
+In Storage, choose **About and license**, also available from the tray menu. Read the AGPL-3.0-only license and the original MIT and third-party notices offline. Select the source link to open GitHub in your browser. Earlier MIT releases keep their original terms.
+
+## 使用 / Usage
+
+缓存监控 → 深度复核。45 天筛选工具输出、日志和历史快照，网页缓存不限时间。只读，双击打开所在位置。手动移走离线资源可能影响离线使用，移走工具输出可能让旧对话丢失详情。占用达到 3 GB、5 GB 或同次运行中 24 小时内增长 500 MB 时标记。关闭程序后不保留 Windows 增长记录。
 
 Storage → Deep review is read-only. Double-click to reveal. Usage warnings start at 3 GB and 5 GB or 500 MB growth within 24 hours of in-session observations.
 
@@ -14,10 +25,20 @@ Quit from the tray. Run Install.cmd from each new download to update the same pe
 
 The viewer counts matching folders, including regular and offline browser caches in WorkBuddy and Codex. These sizes do not represent total app storage or reclaimable space.
 
-从源码构建 / Build from source with Rust stable
+## 从源码构建 / Build from source
 
-    cargo build --release --locked --manifest-path Engine/Cargo.toml
-    Copy-Item Engine/target/release/agentsweep-core.exe Windows/
-    Windows\AgentSweep.cmd
+在仓库根目录使用 PowerShell 和 Rust stable。以下命令将启动文件、引擎和许可材料复制到新建目录，避免修改源文件。
 
-本候选版在 Mac 交叉编译，未在 Windows 真机运行。Cross-compiled on Mac, pending Windows device validation.
+Run from the repository root with PowerShell and Rust stable. Stage the program, helper and notices in a new directory.
+
+```powershell
+cargo build --release --locked --manifest-path Engine/Cargo.toml
+if ($LASTEXITCODE -ne 0) { throw "Rust build failed" }
+$dest = New-Item -ItemType Directory -Path "dist/AgentSweep-Windows-$([Guid]::NewGuid())" -Force
+Copy-Item Windows/*.cmd,Windows/*.ps1,Windows/AgentSweep.ico,Windows/build.txt,Windows/README.md -Destination $dest.FullName
+Copy-Item LICENSE,NOTICE.md,PRIVACY.md,SECURITY.md,docs/WORKSPACE.md,Resources/LICENSES.txt,Resources/RustNotices.txt -Destination $dest.FullName
+Copy-Item Engine/target/release/agentsweep-core.exe -Destination $dest.FullName
+& (Join-Path $dest.FullName 'AgentSweep.cmd')
+```
+
+Windows 真机界面和安装流程待验证。Windows desktop and installer validation on a physical device is pending.

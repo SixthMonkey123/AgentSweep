@@ -1,4 +1,6 @@
-﻿# Windows PowerShell 5.1, STA. Read-only cache preview.
+﻿# SPDX-License-Identifier: AGPL-3.0-only
+# See LICENSES.txt for the original MIT grant on earlier code.
+# Windows PowerShell 5.1, STA. Read-only cache preview.
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $zh = [Globalization.CultureInfo]::CurrentUICulture.Name.StartsWith("zh")
@@ -16,7 +18,8 @@ try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'AgentSweep.ico'))
-$form.Text = Get-SweepText 'AgentSweep · Windows 只读预览' 'AgentSweep · Windows read-only preview'
+$sweepVersion = '1.0.0'
+$form.Text = "AgentSweep $sweepVersion · " + (Get-SweepText 'Windows 只读预览' 'Windows read-only preview')
 $form.ClientSize = New-Object System.Drawing.Size(930,530)
 $form.StartPosition = 'CenterScreen'
 $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI',10)

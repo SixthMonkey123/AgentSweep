@@ -1,5 +1,11 @@
 # 任务和文件 · Tasks and files
 
+## 1.0.0 · 关于与许可 / About & licenses
+
+macOS 应用菜单及菜单栏右键菜单、Windows 工具栏及托盘菜单都提供许可说明和源码入口。查看许可不需要联网。
+
+View license texts offline or open the versioned source from the macOS application or status menu, or the Windows toolbar or tray menu.
+
 ## 深度清理（0.5.0）
 
 「缓存监控 → 深度清理」跨应用列出已知目录。3 GB 橙色、5 GB 红色，近 24 小时有可比记录且增长达到 500 MB 时也提示。大小只触发提醒。Mac 在常规刷新时更新候选列表，两次自动复核至少间隔 10 分钟，可随时手动重扫。

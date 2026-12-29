@@ -1,4 +1,4 @@
-# AgentSweep · Agent 缓存助手
+# AgentSweep
 
 **找出哪个 AI 应用正在占满硬盘，点进目录看清内容，再决定保留什么。**
 
@@ -6,11 +6,17 @@
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。AgentSweep 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
+## 1.0.0 · 关于与许可
+
+由 [SixthMonkey123](https://github.com/SixthMonkey123) 维护发布。本版整体按 [GNU AGPL 第 3 版](LICENSE)（AGPL-3.0-only）授权，允许商用。分发本版二进制时，请按许可第 6 条提供对应源码。修改后若支持用户通过网络远程交互，须按第 13 条向这些用户显著提供免费取得该修改版对应源码的方式。
+
+v0.5.0 及此前按 MIT 发布的代码继续适用原授权。[原始许可声明](Resources/LICENSES.txt)与[第三方说明](NOTICE.md)随包保留。macOS 在应用菜单或菜单栏图标右键菜单中打开「关于与许可」，Windows 在缓存监控工具栏或托盘菜单中打开。
+
+**[最新开源版本 v1.0.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v1.0.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-macOS-arm64.zip) · [Windows x64 预览版](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-Windows-x64.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/SHA256SUMS.txt) · [对应源码](https://github.com/SixthMonkey123/AgentSweep/releases/download/v1.0.0/AgentSweep-1.0.0-source.tar.gz)
+
 ## 0.5.0 · 深度清理
 
 进入「缓存监控 → 深度清理」，按需复核普通缓存、离线资源和超过 45 天的过程文件。Mac 需手动勾选确认，离线资源和工具输出各自单独确认，快照只读。Windows 只读复核。详见[恢复方法](docs/WORKSPACE.md)。
-
-**[最新开源版本 v0.5.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.5.0)** · [macOS arm64](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-macOS-arm64.zip) · [Windows x64 预览版](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/AgentSweep-0.5.0-Windows-x64.zip) · [校验值](https://github.com/SixthMonkey123/AgentSweep/releases/download/v0.5.0/SHA256SUMS.txt)
 
 相比 v0.4.1，缓存监控按应用标出 3 GB 和 5 GB 两档占用，并提示近 24 小时内增长达到 500 MB 的应用。Mac 统计硬链接时只计一次。超过阈值不会触发深度清理。
 
@@ -66,6 +72,6 @@ open dist/AgentSweep.app
 - 快照另行保护最近两份。处理较早快照时，须另选内容完全相同的正式稿。不同版本会跳过。PPT 不自动清理。
 - 默认移到系统废纸篓。手动审查勾选「永久删除」并确认后无法恢复。自动清理只移到废纸篓。**监控占用、候选大小与实际释放量是三个不同的数值。** 清空废纸篓前请确认不再需要恢复。
 
-[安全边界](SECURITY.md) · [隐私](PRIVACY.md) · [规则格式](Rules/README.md) · [MIT 许可证](LICENSE) · [上游致谢](NOTICE.md)
+[安全边界](SECURITY.md) · [隐私](PRIVACY.md) · [规则格式](Rules/README.md) · [AGPL-3.0-only](LICENSE) · [上游致谢](NOTICE.md)
 
-首个开源候选版本，尚未完成真实文件清理与恢复验证。项目独立维护，与所列应用厂商无隶属关系。
+清理测试使用了隔离数据和模拟废纸篓，真实文件恢复及 Windows 真机体验仍需验证。项目独立维护，与所列应用厂商无隶属关系。

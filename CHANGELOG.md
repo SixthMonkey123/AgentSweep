@@ -1,3 +1,11 @@
+# [1.0.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v1.0.0) · 2026-12-28
+
+- AgentSweep 1.0.0 作为整体按 GNU AGPL 第 3 版授权（AGPL-3.0-only）。v0.5.0 和此前按 MIT 发布的版本保留原授权。原代码及上游组件的许可与署名随包提供。
+- macOS 应用菜单、菜单栏图标右键菜单，以及 Windows 缓存工具栏和托盘菜单新增「关于与许可」。可离线查看许可证，或打开该版本的源码。
+- macOS 和 Windows 使用构建号 13。Windows 仍为只读预览，安装器会检查许可文件。保留原程序标识和已有设置路径。
+
+The 1.0.0 release is licensed as a whole under AGPL-3.0-only. Earlier MIT releases retain their original terms. Both clients include license texts, credits and a source link. Windows remains a read-only preview. Both platforms use build 13.
+
 # [0.5.0](https://github.com/SixthMonkey123/AgentSweep/releases/tag/v0.5.0)
 
 相比 v0.4.1，缓存监控按应用标出 3 GB 和 5 GB 两档占用，并提示近 24 小时内增长达到 500 MB 的应用。Mac 统计硬链接时只计一次。超过阈值不会触发深度清理。
