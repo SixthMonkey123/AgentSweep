@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md) · [Safety](SECURITY.md) · [Contribute a rule](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
 
-PineJetty is a local macOS menu bar utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. The Windows preview includes the task board, local search and a read-only cache viewer.
+PineJetty is a local macOS and Windows desktop utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. Both macOS and Windows include the task board, 9-mode disk manager, 4-way filters, safe Recycle Bin/Trash cleanup, 7-day storage history, and universal BYOK Agent review.
 
 ## PineJetty 1.2.0
 
@@ -16,7 +16,7 @@ Disconnect hooks and quit AgentSweep before upgrading. Reconnect them in PineJet
 
 ## 0.5.0 · Deep review
 
-Storage → Deep review separates rebuildable caches, offline data and 45-day-old process files. macOS requires selection and confirmation. Offline data and tool output have separate warnings. Recovery snapshots and Windows results are read-only. See [restoration](docs/WORKSPACE.md).
+Storage → Deep review separates rebuildable caches, offline data and 45-day-old process files. Both macOS and Windows require explicit selection and confirmation, show separate warnings for offline data and tool output, lock recovery snapshots read-only, re-verify fingerprints, and record `restore.json` before moving items to Trash / Recycle Bin. See [restoration](docs/WORKSPACE.md).
 
 Since v0.4.1, Storage flags apps at 3 GB and 5 GB and highlights growth of 500 MB within 24 hours. macOS counts hard-linked files once. These thresholds never trigger deep cleanup.
 
@@ -56,7 +56,7 @@ Finish active tasks. Open the extracted app and choose **Install & open** for bo
 
 On first migration, settings are backed up in ~/Library/Application Support/AgentSweep/Backups. Monitors and history are merged. Check login launch and re-enable any legacy automatic cleanup that you still want. The legacy assistant moves to Trash after verification. The local build is ad hoc signed and has no Apple notarization. The menu bar icon remains after closing the window. Right-click to quit. Language follows the first preferred system language (Chinese or English). Login launch is optional.
 
-**Windows preview** — Exit from the tray and double-click [Install.cmd](Windows/Install.cmd) in the extracted directory for installation and updates on Windows with Windows PowerShell 5.1 and script execution permitted. See [Windows guide](Windows/README.md). Tray mode supported. Windows cache folders remain read-only.
+**Windows** — Exit from the tray and double-click [Install.cmd](Windows/Install.cmd) in the extracted directory for installation and updates on Windows 10/11 x64 with Windows PowerShell 5.1 and script execution permitted. See [Windows guide](Windows/README.md). Tray mode, 9-mode disk manager, 7-day storage history, Recycle Bin cleanup, and universal Agent review are included.
 
 ## What a number means
 

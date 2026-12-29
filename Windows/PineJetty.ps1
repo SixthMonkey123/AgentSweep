@@ -1,6 +1,6 @@
 ﻿# SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 # See LICENSES.txt for the original MIT grant on earlier code.
-# Windows PowerShell 5.1, STA. Read-only cache preview.
+# Windows PowerShell 5.1, STA. PineJetty desktop workbench.
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $zh = [Globalization.CultureInfo]::CurrentUICulture.Name.StartsWith("zh")
@@ -20,11 +20,12 @@ $form = New-Object System.Windows.Forms.Form
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
 $sweepVersion = '1.2.0'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
+ . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
-$form.Text = (Get-SweepText '青松坞 ' '') + "PineJetty $sweepVersion · " + (Get-SweepText 'Windows 只读预览' 'Windows read-only preview')
-$form.ClientSize = New-Object System.Drawing.Size(930,530)
+$form.Text = (Get-SweepText '青松坞 ' '') + "PineJetty $sweepVersion"
+$form.ClientSize = New-Object System.Drawing.Size(1100,685)
 $form.StartPosition = 'CenterScreen'
-$form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI',10)
+$form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI',9.5)
 $bar = New-Object System.Windows.Forms.FlowLayoutPanel
 $bar.Dock = 'Top'
 $bar.Height = 52
@@ -37,11 +38,27 @@ $list.MultiSelect = $false
 $list.HideSelection = $false
 [void]$list.Columns.Add('Agent',180)
 [void]$list.Columns.Add((Get-SweepText '大小 (MB)' 'Size (MB)'),135)
-[void]$list.Columns.Add((Get-SweepText '双击打开文件夹' 'Double-click to open folder'),590)
+[void]$list.Columns.Add((Get-SweepText '双击打开文件夹' 'Double-click to open folder'),680)
+$trendPanel = New-Object System.Windows.Forms.Panel
+$trendPanel.Dock = 'Bottom'
+$trendPanel.Height = 86
+$trendPanel.BackColor = [Drawing.Color]::FromArgb(245, 248, 246)
+$trendLabel = New-Object System.Windows.Forms.Label
+$trendLabel.Dock = 'Top'
+$trendLabel.Height = 22
+$trendLabel.Padding = New-Object System.Windows.Forms.Padding(8, 3, 8, 0)
+$trendLabel.Text = Get-SweepText '7 天缓存趋势：正在采样…' '7-day cache trend: sampling…'
+$trendChart = New-Object System.Windows.Forms.PictureBox
+$trendChart.Dock = 'Fill'
+$trendPanel.Controls.Add($trendChart)
+$trendPanel.Controls.Add($trendLabel)
 $form.Controls.Add($list)
+$form.Controls.Add($trendPanel)
 $form.Controls.Add($bar)
 $custom = [Collections.Generic.List[string]]::new()
 $roots = [Collections.Generic.List[object]]::new()
+$script:historySamples = @(Load-SweepHistory)
+$script:agentSizes = @{}
 function Add-SweepRoot([string]$AgentName,[string]$FolderPath) {
     if (![IO.Directory]::Exists($FolderPath)) { return }
     $full = [IO.Path]::GetFullPath($FolderPath)
@@ -78,15 +95,18 @@ function Add-SweepBrowserCaches([string]$AgentName,[string]$ProfilePath) {
 function Show-SweepFolders {
     $list.Items.Clear()
     $roots.Clear()
-    foreach ($product in 'WorkBuddy','WorkBuddy AI','Doubao','Codex','Antigravity','Antigravity IDE','@deepseek-ai\dsh-desktop','DeepSeek Harness') {
+    foreach ($product in 'WorkBuddy','WorkBuddy AI','Doubao','Codex','Antigravity','Antigravity IDE','@deepseek-ai\dsh-desktop','DeepSeek Harness','Claude','Cursor','Windsurf','Code') {
         foreach ($base in $env:APPDATA,$env:LOCALAPPDATA) {
+            if (!$base) { continue }
             foreach ($kind in 'Cache','GPUCache','Code Cache','CachedData','logs','GraphiteDawnCache') {
                 Add-SweepRoot $product (Join-Path $base "$product\$kind")
             }
         }
     }
-    foreach ($product in '.workbuddy','.workbuddy-ai','.codex','.gemini\antigravity') {
-        foreach ($kind in 'cache','logs','log') {Add-SweepRoot $product (Join-Path $env:USERPROFILE "$product\$kind")}
+    foreach ($product in '.workbuddy','.workbuddy-ai','.codex','.gemini\antigravity','.gemini','.claude','.cursor','.windsurf','.deepseek') {
+        foreach ($kind in 'cache','logs','log','tmp') {
+            Add-SweepRoot $product (Join-Path $env:USERPROFILE "$product\$kind")
+        }
     }
     Add-SweepRoot 'WorkBuddy PPT' (Join-Path $env:TEMP 'workbuddy-editor-sdk-sandbox\tmp\slide')
     Add-SweepRoot 'WorkBuddy PPT' (Join-Path $env:TEMP 'slidep-file-snapshots')
@@ -99,10 +119,11 @@ function Show-SweepFolders {
         Add-SweepRoot $product (Join-Path $appPath 'CodeCache')
     }
     foreach ($base in $env:APPDATA,$env:LOCALAPPDATA) {
+        if (!$base) { continue }
         $codex = Join-Path $base 'Codex'
         if (Test-SweepDirectory $codex) { Add-SweepBrowserCaches 'Codex' (Join-Path $codex 'Default') }
     }
-    foreach ($dir in $custom) {Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir}
+    foreach ($dir in $custom) { Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir }
     foreach ($r in $roots) {
         $entry = $list.Items.Add($r.Agent)
         [void]$entry.SubItems.Add('…')
@@ -110,11 +131,12 @@ function Show-SweepFolders {
         $entry.Tag = $r.Path
     }
     $script:usedByAgent = @{}
+    $script:folderBytes = @{}
     $script:index = 0
     $script:pending = $null
 }
 function Open-SweepFolder {
-    if ($list.SelectedItems.Count -ne 1) {return}
+    if ($list.SelectedItems.Count -ne 1) { return }
     $target = [string]$list.SelectedItems[0].Tag
     if ([IO.Directory]::Exists($target)) {
         Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"'+$target+'"')
@@ -127,33 +149,210 @@ function Add-SweepButton([string]$Label,[scriptblock]$Action) {
     $button.Add_Click($Action)
     $bar.Controls.Add($button)
 }
-$script:usageSamples=@{}
-$list.ShowItemToolTips=$true
+$script:usageSamples = @{}
+$list.ShowItemToolTips = $true
 function Get-UsageLevel([long]$size,[long]$delta) {
     if($size -ge 5000000000L){return 2}
     if($size -ge 3000000000L -or $delta -ge 500000000L){return 1}
     return 0
 }
+$trendChart.Add_Paint({
+    param($sender, $e)
+    $g = $e.Graphics
+    $w = $sender.ClientSize.Width
+    $h = $sender.ClientSize.Height
+    $g.Clear([Drawing.Color]::FromArgb(245, 248, 246))
+    $samples = @($script:historySamples | Where-Object { $null -ne $_ })
+    if ($samples.Count -eq 0) { return }
+    $drawSamples = @($samples | Select-Object -Last 48)
+    $maxBytes = 1L
+    foreach ($s in $drawSamples) {
+        if ([long]$s.bytes -gt $maxBytes) { $maxBytes = [long]$s.bytes }
+    }
+    $padX = 8
+    $padY = 6
+    $usableW = [Math]::Max(1, $w - ($padX * 2))
+    $usableH = [Math]::Max(1, $h - ($padY * 2))
+    $barW = [Math]::Max(2, [int][Math]::Floor($usableW / [Math]::Max(1, $drawSamples.Count)) - 2)
+    $brush = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(21, 78, 66))
+    try {
+        for ($i = 0; $i -lt $drawSamples.Count; $i++) {
+            $b = [long]$drawSamples[$i].bytes
+            $bh = [Math]::Max(2, [int][Math]::Round(($b / [double]$maxBytes) * $usableH))
+            $x = $padX + [int][Math]::Round(($i / [double][Math]::Max(1, $drawSamples.Count)) * $usableW)
+            $y = $padY + ($usableH - $bh)
+            $g.FillRectangle($brush, $x, $y, $barW, $bh)
+        }
+    } finally {
+        $brush.Dispose()
+    }
+})
 function Update-UsageSignals {
-    $now=[datetime]::UtcNow
+    $now = [datetime]::UtcNow
+    $grandTotal = [long]0
     foreach($key in $script:usedByAgent.Keys) {
-        $amount=$script:usedByAgent[$key]
-        $recent=@($script:usageSamples[$key] | Where-Object {$_ -and $_.time -ge $now.AddHours(-24)})
-        $diff=if($recent.Count){$amount-$recent[0].size}else{0}
-        $script:usageSamples[$key]=@($recent + [pscustomobject]@{time=$now;size=$amount} | Select-Object -Last 2200)
-        $signal=Get-UsageLevel $amount $diff
+        $amount = [long]$script:usedByAgent[$key]
+        $grandTotal += $amount
+        $recent = @($script:usageSamples[$key] | Where-Object {$_ -and $_.time -ge $now.AddHours(-24)})
+        $diff = if($recent.Count){$amount-$recent[0].size}else{0}
+        $script:usageSamples[$key] = @($recent + [pscustomobject]@{time=$now;size=$amount} | Select-Object -Last 2200)
+        $signal = Get-UsageLevel $amount $diff
         foreach($line in $list.Items) {
             if ($line.Text -ne $key) {continue}
             if ($signal -eq 2) {$line.ForeColor=[Drawing.Color]::Firebrick}
             elseif ($signal -eq 1) {$line.ForeColor=[Drawing.Color]::DarkOrange}
-            $line.ToolTipText=("{0}: {1:N2} GB · 24h {2:+0;-0;0} MB" -f $key,($amount/1e9),($diff/1e6))
+            else {$line.ForeColor=[Drawing.SystemColors]::WindowText}
+            $line.ToolTipText = ("{0}: {1:N2} GB · 24h {2:+0;-0;0} MB" -f $key,($amount/1e9),($diff/1e6))
         }
     }
+    $script:historySamples = @(Save-SweepHistory -Samples $script:historySamples -AddBytes $grandTotal)
+    $delta = Get-SweepGrowthDelta -Samples $script:historySamples -CurrentBytes $grandTotal
+    $trendLabel.Text = (Get-SweepText '当前监控合计 {0:N2} GB · 1h {1:+0;-0;0} MB · 24h {2:+0;-0;0} MB · 历史样本 {3} 条（保留 7 天）' 'Monitored total {0:N2} GB · 1h {1:+0;-0;0} MB · 24h {2:+0;-0;0} MB · {3} samples (7d)') -f ($grandTotal/1e9),($delta.Delta1h/1e6),($delta.Delta24h/1e6),$script:historySamples.Count
+    $trendChart.Invalidate()
 }
-Add-SweepButton (Get-SweepText '深度复核' 'Deep review') { Show-DeepReview }
+function Test-SweepRunningProcess([string]$AgentName) {
+    $pat = switch -Regex ($AgentName) {
+        'WorkBuddy' { 'workbuddy' }
+        'Codex' { 'codex' }
+        'Antigravity' { 'antigravity' }
+        'DeepSeek|deepseek' { 'deepseek' }
+        'Claude' { 'claude' }
+        'Cursor' { 'cursor' }
+        'Windsurf' { 'windsurf' }
+        'Code' { '^code$' }
+        'Doubao' { 'doubao' }
+        default { '' }
+    }
+    if (!$pat) { return $false }
+    try {
+        $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $pat }
+        return ($null -ne $procs -and @($procs).Count -gt 0)
+    } catch { return $false }
+}
+function Show-CacheReview {
+    if (!$roots.Count) { return }
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = Get-SweepText '常规缓存清理复核（默认不勾选）' 'Regular cache cleanup review (none checked)'
+    $dlg.StartPosition = 'CenterParent'
+    $dlg.ClientSize = New-Object Drawing.Size(920, 520)
+    $dlg.Font = $form.Font
+    $notice = New-Object System.Windows.Forms.Label
+    $notice.Dock = 'Top'
+    $notice.Height = 46
+    $notice.Padding = New-Object System.Windows.Forms.Padding(8, 6, 8, 2)
+    $notice.Text = Get-SweepText '勾选后点击「移入回收站…」执行安全回收；运行中的应用建议先退出再清缓存。不会永久删除。' 'Check items to move to Recycle Bin. Exit running agents before cleaning their caches.'
+    $lv = New-Object System.Windows.Forms.ListView
+    $lv.Dock = 'Fill'
+    $lv.View = 'Details'
+    $lv.CheckBoxes = $true
+    $lv.FullRowSelect = $true
+    $lv.HideSelection = $false
+    [void]$lv.Columns.Add('Agent', 160)
+    [void]$lv.Columns.Add((Get-SweepText '大小 (MB)' 'Size (MB)'), 105)
+    [void]$lv.Columns.Add((Get-SweepText '状态提示' 'Status'), 140)
+    [void]$lv.Columns.Add((Get-SweepText '目录路径' 'Path'), 485)
+    $bottom = New-Object System.Windows.Forms.FlowLayoutPanel
+    $bottom.Dock = 'Bottom'
+    $bottom.Height = 48
+    $bottom.Padding = New-Object System.Windows.Forms.Padding(6)
+    $selLabel = New-Object System.Windows.Forms.Label
+    $selLabel.AutoSize = $true
+    $selLabel.Padding = New-Object System.Windows.Forms.Padding(8, 6, 8, 0)
+    $updateSel = {
+        $cnt = 0
+        $sum = [long]0
+        foreach ($it in $lv.CheckedItems) {
+            $cnt++
+            $sum += [long]$it.Tag.size
+        }
+        $selLabel.Text = (Get-SweepText '已勾选 {0} 项 · 约 {1:N1} MB' 'Checked {0} · ~{1:N1} MB') -f $cnt, ($sum / 1e6)
+    }
+    foreach ($r in $roots) {
+        $bytes = if ($script:folderBytes -and $script:folderBytes.ContainsKey($r.Path)) { [long]$script:folderBytes[$r.Path] } else { 0L }
+        $running = Test-SweepRunningProcess $r.Agent
+        $item = $lv.Items.Add($r.Agent)
+        [void]$item.SubItems.Add(('{0:N1}' -f ($bytes / 1e6)))
+        [void]$item.SubItems.Add($(if ($running) { Get-SweepText '运行中 · 建议先退' 'Running · close first' } else { Get-SweepText '可复核' 'Ready' }))
+        [void]$item.SubItems.Add($r.Path)
+        $item.Tag = [pscustomobject]@{ agent = $r.Agent; path = $r.Path; size = $bytes; running = $running }
+        if ($running) { $item.ForeColor = [Drawing.Color]::DarkOrange }
+    }
+    $lv.Add_ItemChecked({ & $updateSel })
+    $lv.Add_DoubleClick({
+        if ($lv.SelectedItems.Count -eq 1) {
+            $p = [string]$lv.SelectedItems[0].Tag.path
+            if ([IO.Directory]::Exists($p)) {
+                Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"'+$p+'"')
+            }
+        }
+    })
+    $btnOpen = New-Object System.Windows.Forms.Button
+    $btnOpen.Text = Get-SweepText '打开位置' 'Open folder'
+    $btnOpen.AutoSize = $true
+    $btnOpen.Add_Click({
+        if ($lv.SelectedItems.Count -eq 1) {
+            $p = [string]$lv.SelectedItems[0].Tag.path
+            if ([IO.Directory]::Exists($p)) {
+                Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"'+$p+'"')
+            }
+        }
+    })
+    $btnTrash = New-Object System.Windows.Forms.Button
+    $btnTrash.Text = Get-SweepText '移入回收站…' 'Move to Recycle Bin…'
+    $btnTrash.AutoSize = $true
+    $btnTrash.Add_Click({
+        $picked = @($lv.CheckedItems | ForEach-Object { $_.Tag })
+        if (!$picked.Count) { return }
+        $runningHits = @($picked | Where-Object { $_.running })
+        $totalBytes = 0L
+        foreach ($x in $picked) { $totalBytes += [long]$x.size }
+        $preview = (@($picked | Select-Object -First 5 | ForEach-Object { $_.path }) -join [Environment]::NewLine)
+        if ($picked.Count -gt 5) {
+            $preview += [Environment]::NewLine + ((Get-SweepText '… 以及其余 {0} 项' '… and {0} more') -f ($picked.Count - 5))
+        }
+        $msg = (Get-SweepText '将所选 {0} 个缓存目录（约 {1:N1} MB）移入 Windows 回收站？' 'Move {0} selected cache folders (~{1:N1} MB) to the Windows Recycle Bin?') -f $picked.Count, ($totalBytes / 1e6)
+        if ($runningHits.Count) {
+            $msg += [Environment]::NewLine + (Get-SweepText '⚠ 其中包含正在运行应用的缓存，建议先退出对应应用。' '⚠ Includes caches for running apps; closing them first is safer.')
+        }
+        $msg += [Environment]::NewLine + [Environment]::NewLine + $preview
+        if ([Windows.Forms.MessageBox]::Show($msg, (Get-SweepText '确认移入回收站' 'Confirm Recycle Bin'), 'OKCancel', 'Warning') -ne 'OK') { return }
+        $moved = 0
+        $failed = New-Object Collections.Generic.List[string]
+        foreach ($x in $picked) {
+            try {
+                [void](Move-SweepToRecycleBin -Path $x.path)
+                $moved++
+            } catch {
+                $failed.Add("$($x.path): $($_.Exception.Message)")
+            }
+        }
+        $doneMsg = (Get-SweepText '已移入回收站 {0} 项 · 跳过/失败 {1} 项。可从回收站还原。' 'Moved {0} to Recycle Bin · skipped/failed {1}.') -f $moved, $failed.Count
+        if ($failed.Count) {
+            $doneMsg += [Environment]::NewLine + (($failed | Select-Object -First 3) -join [Environment]::NewLine)
+        }
+        [void][Windows.Forms.MessageBox]::Show($doneMsg, 'PineJetty')
+        $dlg.Close()
+        Show-SweepFolders
+    })
+    $btnClose = New-Object System.Windows.Forms.Button
+    $btnClose.Text = Get-SweepText '关闭' 'Close'
+    $btnClose.AutoSize = $true
+    $btnClose.Add_Click({ $dlg.Close() })
+    $bottom.Controls.Add($btnTrash)
+    $bottom.Controls.Add($btnOpen)
+    $bottom.Controls.Add($btnClose)
+    $bottom.Controls.Add($selLabel)
+    $dlg.Controls.Add($lv)
+    $dlg.Controls.Add($bottom)
+    $dlg.Controls.Add($notice)
+    & $updateSel
+    try { [void]$dlg.ShowDialog($form) } finally { $dlg.Dispose() }
+}
+Add-SweepButton (Get-SweepText '常规清理…' 'Clean caches…') { Show-CacheReview }
+Add-SweepButton (Get-SweepText '深度复核…' 'Deep review…') { Show-DeepReview }
 Add-SweepButton (Get-SweepText '刷新' 'Refresh') { Show-SweepFolders }
 Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
-    $dialog=New-Object System.Windows.Forms.FolderBrowserDialog
+    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
     $dialog.ShowNewFolderButton = $false
     if ($dialog.ShowDialog() -eq 'OK') {
         $custom.Add($dialog.SelectedPath)
@@ -161,13 +360,13 @@ Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
     }
     $dialog.Dispose()
 }
-Add-SweepButton (Get-SweepText '打开文件夹' 'Open folder') {Open-SweepFolder}
-$list.Add_DoubleClick({Open-SweepFolder})
+Add-SweepButton (Get-SweepText '打开文件夹' 'Open folder') { Open-SweepFolder }
+$list.Add_DoubleClick({ Open-SweepFolder })
 # Process small batches to keep the window responsive. Never traverse junctions.
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 40
 $timer.Add_Tick({
-    if ($script:index -ge $list.Items.Count) {return}
+    if ($script:index -ge $list.Items.Count) { return }
     $row = $list.Items[$script:index]
     if ($null -eq $script:pending) {
         $script:pending = [Collections.Generic.Stack[string]]::new()
@@ -188,20 +387,21 @@ $timer.Add_Tick({
     }
     if ($script:pending.Count -eq 0) {
         $value = '{0:N1}' -f ($script:total / 1000000)
-        if ($script:partial) {$value += ' *'}
+        if ($script:partial) { $value += ' *' }
         $row.SubItems[1].Text = $value
-        $script:usedByAgent[$row.Text]=[long]$script:usedByAgent[$row.Text]+$script:total
+        $script:usedByAgent[$row.Text] = [long]$script:usedByAgent[$row.Text] + $script:total
+        $script:folderBytes[$row.Tag] = [long]$script:total
         $script:index++
         if ($script:index -ge $list.Items.Count) { Update-UsageSignals }
-        $script:pending=$null
+        $script:pending = $null
     }
 })
 . (Join-Path $PSScriptRoot 'Workspace.ps1')
 Show-SweepFolders
 $timer.Start()
-$storageRefresh=New-Object System.Windows.Forms.Timer
-$storageRefresh.Interval=600000
-$storageRefresh.Add_Tick({ if($script:index -ge $list.Items.Count){Show-SweepFolders} })
+$storageRefresh = New-Object System.Windows.Forms.Timer
+$storageRefresh.Interval = 600000
+$storageRefresh.Add_Tick({ if($script:index -ge $list.Items.Count){ Show-SweepFolders } })
 $storageRefresh.Start()
 [Windows.Forms.Application]::Run($form)
 $storageRefresh.Dispose()

@@ -12,8 +12,8 @@ View license texts offline or open the versioned source from the macOS applicati
 
 - 工具输出仅匹配 WorkBuddy 项目 tool-results 里的文本。旧日志、已弃用的扩展包、崩溃记录和历史快照也按 45 天筛选。综合创建、修改、访问时间与近期路径记录。系统时间戳未必完整。快照仅查看，移走工具输出可能影响旧会话详情。
 - 浏览器缓存不限时间。离线资源限 WorkBuddy 预览分区及 Antigravity 的 hub-browser 分区内的 Service Worker/CacheStorage，可能影响离线访问并在联网后重新下载。模型、登录目录、数据库和工作区不作为深度清理目标。
-- Mac 默认无选中项。展开分组勾选，退出对应应用，确认移入废纸篓。离线资源和工具输出各自单独确认。执行前复查名单、文件状态和占用。恢复时退出应用，打开废纸篓中对应 AgentSweep-Review 文件夹，按 restore.json 的 original 和 relative 逐项移回，若原路径已重建请先保留两份。彻底清空前仍占空间。Windows 本版本只读，可双击定位。
-- **Deep review** in Storage surfaces age-independent web caches and 45-day-old tool output, logs, dumps, obsolete extension packages and protected recovery files. Mac requires explicit selection and confirmation, with separate consent for offline data and tool output. Restore from AgentSweep-Review in Trash using restore.json without overwriting newer data. Windows reveals entries for review only.
+- macOS 与 Windows 均默认无选中项。勾选后确认移入废纸篓/回收站。离线资源和工具输出各自单独确认，恢复快照锁定只读。执行前复查名单、文件状态和占用，并在批次内写入 `restore.json`（记录 `original` 和 `relative`）。恢复时退出应用，打开废纸篓/回收站中对应批次文件夹逐项移回；彻底清空前仍占空间。
+- **Deep review** in Storage surfaces age-independent web caches and 45-day-old tool output, logs, dumps, obsolete extension packages and protected recovery files. Both macOS and Windows require explicit selection and confirmation, with separate consent for offline data and tool output, and write `restore.json` before moving items to Trash / Recycle Bin.
 
 ## 使用
 

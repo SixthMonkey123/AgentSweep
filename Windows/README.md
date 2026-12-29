@@ -9,25 +9,29 @@ Use License under Storage to change usage or paste a 1-year commercial license c
 
 ## 使用 / Usage
 
-缓存监控 → 深度复核。45 天筛选工具输出、日志和历史快照，网页缓存不限时间。只读，双击打开所在位置。手动移走离线资源可能影响离线使用，移走工具输出可能让旧对话丢失详情。占用达到 3 GB、5 GB 或同次运行中 24 小时内增长 500 MB 时标记。关闭程序后不保留 Windows 增长记录。
+Windows 客户端与 macOS 版保持核心功能对等：
 
-Storage → Deep review is read-only. Double-click to reveal. Usage warnings start at 3 GB and 5 GB or 500 MB growth within 24 hours of in-session observations.
+- **缓存监控与 7 天历史**：监控 WorkBuddy / WorkBuddy AI / Codex / Antigravity / DeepSeek / Claude / Cursor / Windsurf / VS Code 等常见缓存目录及内置浏览器分区（含离线 `CacheStorage`）。占用达到 3 GB、5 GB 或 24 小时内增长达到 500 MB 时标记提醒，历史样本持久化保存在 `%LOCALAPPDATA%\PineJetty\history.json`（保留 7 天并绘制趋势图）。
+- **常规清理与深度复核（安全回收站）**：「常规清理…」支持勾选默认不选中的缓存目录，提示正在运行的应用，经确认后移入 Windows 回收站。「深度复核…」按 45 天筛选工具输出、日志、扩展包与快照（浏览器缓存不限时间），默认不勾选；恢复快照锁定为只读；离线资源与工具输出分别弹出独立确认；执行前二次核对文件指纹并写入 `restore.json` 还原清单，随后移入回收站。
+- **磁盘管理（9 模式 + 4 维筛选 + 多选批量回收）**：默认扫描用户目录 `%USERPROFILE%`，支持切换本地盘符与自定义目录。完整支持 `名称与路径`、`完全重复`、`相似重复`、`相似图片`、`文档版本`、`相似视频`（需 FFmpeg）、`过程缓存`、`长期未用`（默认 45 天 / 10 MB，叠加本地与 Agent 打开痕迹保护）、`同期文件`。支持复选框多选、「仅看已选 / 建议分级 / 文件类别 / 文件后缀」4 维组合筛选、批量定位/复制路径/移入回收站，内置 **14 类核心父目录与数据库防误删护栏** 及重复组 **至少保留 1 份** 保护。
+- **通用 Agent 深度复核（BYOK）**：支持对勾选的多项文件调用可选的 `inspect` 包内摘要提取，导出 `%USERPROFILE%\.agentsweep\handoff\latest-review.json`，并通过本机 Ollama、本机 CLI（`codex` / `claude` / `gemini`）或手动交接任意桌面 Agent（WorkBuddy / Antigravity / Cursor / Claude 桌面版）获取 JSON 裁决并标记 `[AI]` 前缀。不会自动删除任何文件。
 
-安装与升级均先从托盘退出，解压后双击 Install.cmd。安装路径固定为 `%LOCALAPPDATA%\Programs\AgentSweep`，原安装器创建的桌面快捷方式更新为 PineJetty。遇到未知文件或更高版本会停止。旧便携版先断开已接入的任务回调，再切换到安装版并重新接入。便携目录由你自行保留或移走。
+The Windows client now achieves core feature parity with macOS:
 
-便携使用时保留全部文件，双击 PineJetty.cmd。需要 Windows 10/11 x64、Windows PowerShell 5.1 和允许本地脚本的策略。关闭窗口后常驻托盘，右键退出。任务看板按应用接入，移动或删除前先停用回调。磁盘管理可添加多个目录，完全重复支持按副本大小查看前三组及选中组复核，Codex 暂用手动交接，按提示选择本机 Ollama 模型或手动交接给 Agent。操作只读，双击结果在资源管理器定位。视频模式需要另装 FFmpeg。缓存统计只读，没有 Mac 版自动清理和历史图表。详见 WORKSPACE.md。
+- **Storage monitoring & 7-day history**: Tracks Agent and embedded browser caches (including `CacheStorage`), flags 3 GB / 5 GB / +500 MB (24h), and persists 7-day samples in `%LOCALAPPDATA%\PineJetty\history.json` with a trend bar chart.
+- **Regular cleanup & interactive deep review**: Checkbox dialogs (default unchecked) move verified caches to the Windows Recycle Bin. Deep review locks recovery snapshots read-only, prompts separately for offline data and tool outputs, re-verifies stamps, writes `restore.json`, and moves batches safely to the Recycle Bin.
+- **9-mode Disk Management, 4-way filters & multi-select**: Defaults to `%USERPROFILE%` with drive/volume picker and custom folders. Includes modes 0–8, composable filters (checked / tier / category / extension), bulk reveal/copy/Recycle Bin, 14 protected parent-folder guardrails, and duplicate-group retain-one enforcement.
+- **Universal Agent batch review (BYOK)**: Exports `%USERPROFILE%\.agentsweep\handoff\latest-review.json` (with optional `inspect` package summaries) for local Ollama, local CLIs, or manual desktop Agent handoff, applying validated `[AI]` verdicts without auto-deletion.
 
-Quit from the tray. Run Install.cmd from each new download to update the same per-user location and desktop shortcut. Disconnect callbacks before changing from portable to installed mode. The installer leaves portable folders alone. For portable use, extract all files together and double-click PineJetty.cmd on Windows 10/11 x64 with Windows PowerShell 5.1 and local scripts permitted. Closing hides the window. Quit via the tray. Disconnect agents before moving or uninstalling. Disk Management ranks the top three groups by extra bytes. Codex handoff is manual. Use Disk Management for optional duplicate review with Ollama or manual handoff to a connected agent. Double-click a search result to reveal it. Install FFmpeg separately for video. Storage monitoring is read-only. No Windows cleanup or historical charts. See WORKSPACE.md.
+安装与升级均先从托盘退出，解压后双击 `Install.cmd`。安装路径固定为 `%LOCALAPPDATA%\Programs\AgentSweep`，原安装器创建的桌面快捷方式更新为 `PineJetty`。遇到未知文件或更高版本会停止。便携使用时保留全部文件，双击 `PineJetty.cmd`。需要 Windows 10/11 x64、Windows PowerShell 5.1 和允许本地脚本的策略。
 
-统计范围为匹配目录，包含 WorkBuddy 和 Codex 内置浏览器的常规缓存及网页离线缓存（CacheStorage）。不代表应用总大小或可释放空间。
-
-The viewer counts matching folders, including regular and offline browser caches in WorkBuddy and Codex. These sizes do not represent total app storage or reclaimable space.
+Quit from the tray. Run `Install.cmd` to install/update per-user, or launch `PineJetty.cmd` directly in portable mode on Windows 10/11 x64 with Windows PowerShell 5.1.
 
 ## 从源码构建 / Build from source
 
-在仓库根目录使用 PowerShell 和 Rust stable。以下命令将启动文件、引擎和许可材料复制到新建目录，避免修改源文件。
+在仓库根目录使用 PowerShell 和 Rust stable。
 
-Run from the repository root with PowerShell and Rust stable. Stage the program, helper and notices in a new directory.
+Run from the repository root with PowerShell and Rust stable.
 
 ```powershell
 cargo build --release --locked --manifest-path Engine/Cargo.toml
@@ -39,4 +43,5 @@ Copy-Item Engine/target/release/agentsweep-core.exe -Destination $dest.FullName
 & (Join-Path $dest.FullName 'PineJetty.cmd')
 ```
 
-Windows 真机界面和安装流程待验证。Windows desktop and installer validation on a physical device is pending.
+Windows PowerShell 5.1 语法与核心安全/筛选/历史/交接逻辑已通过 GitHub Actions `windows-latest` 自动验证；Windows 实体机桌面 GUI 点击与回收站交互仍建议做一次真机抽检。
+Windows PowerShell 5.1 syntax and safety/filter/history/handoff logic are verified on GitHub Actions `windows-latest`; final WinForms desktop GUI & Recycle Bin click-through on physical Windows hardware is recommended.

@@ -1,14 +1,14 @@
 # Privacy / 隐私
 
-深度清理在本机复核已知路径和近期访问记录，默认不选中，不调用外部模型。Mac 移入废纸篓的批次包含原始绝对路径清单，请勿对外分享。
+深度清理在本机复核已知路径和近期访问记录，默认不选中，不调用外部模型。macOS 和 Windows 移入废纸篓/回收站的批次包含原始绝对路径清单（`restore.json`），请勿对外分享。
 
-Deep review checks known paths and recent activity locally. No external model is called. Mac Trash batches contain a private original-path manifest.
+Deep review checks known paths and recent activity locally. No external model is called. Trash / Recycle Bin batches on macOS and Windows contain a private original-path manifest (`restore.json`).
 
-No analytics, cloud sync, automatic model calls or automatic update service in PineJetty. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Migration backups stay under the Backups subfolder until removed manually. Windows folder selections stay in memory. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
+No analytics, cloud sync, automatic model calls or automatic update service in PineJetty. Mac cache history, settings and recent Trash paths stay under ~/Library/Application Support/AgentSweep. Migration backups stay under the Backups subfolder until removed manually. Windows cache history (7 days) stays in `%LOCALAPPDATA%\PineJetty\history.json`, and optional manual Agent review bundles stay in `%USERPROFILE%\.agentsweep\handoff\latest-review.json`. Searches process files locally. Video mode runs a separately installed FFmpeg. No persistent search index. The system may cache thumbnails.
 
 Only connecting an agent enables task collection. User-level JSON hook settings receive a command pointing at the installed helper. DeepSeek and enabled Codex monitoring read recent local session logs for lifecycle metadata. Disconnect to stop this check. Input may contain chat text, but the board stores only hashed identifiers, source, status, timestamps, working directory and explicitly reported file paths under ~/.agentsweep. Hook records may continue to update while the window or app is closed. Disconnect before uninstalling. Never attach state, private logs or configuration files to issues.
 
-默认在本机工作。无遥测、云同步、自动模型调用和自动升级。Mac 缓存历史和设置保存在 ~/Library/Application Support/AgentSweep。Windows 的目录选择仅在内存。文件搜索按需执行，不保留搜索索引。系统可能缓存缩略图。视频模式调用单独安装的 FFmpeg。
+默认在本机工作。无遥测、云同步、自动模型调用和自动升级。Mac 缓存历史和设置保存在 ~/Library/Application Support/AgentSweep。Windows 的 7 天缓存历史保存在 `%LOCALAPPDATA%\PineJetty\history.json`，手动交接的 Agent 复核包保存在 `%USERPROFILE%\.agentsweep\handoff\latest-review.json`。文件搜索按需执行，不保留搜索索引。系统可能缓存缩略图。视频模式调用单独安装的 FFmpeg。
 
 仅在逐项确认接入后才收集任务。回调写入用户级 JSON 设置，已启用的 Codex 和 DeepSeek 会只读检查近期本地会话日志中的状态信息。关闭接入即停止检查。输入可能含有正文，但 ~/.agentsweep 中仅保留来源、会话和轮次摘要 ID、时间、状态、工作目录及受支持工具报告的文件路径。窗口或应用关闭后，已安装的回调仍可更新记录。卸载前关闭接入，避免公开上传状态文件、日志或配置。
 
