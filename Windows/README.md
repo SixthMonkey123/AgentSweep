@@ -1,4 +1,4 @@
-# 青松坞 PineJetty 1.2.0 for Windows x64
+# 青松坞 PineJetty 1.2.1 for Windows x64
 
 本版本采用源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）。**仅个人非商用免费**；一切商用、企业内部使用、分发、转售、嵌入集成与托管服务未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后粘贴 1 年期离线授权码即可验证。详见[使用许可](LICENSE)。
 

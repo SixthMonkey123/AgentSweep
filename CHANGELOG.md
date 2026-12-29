@@ -1,4 +1,17 @@
-# 青松坞 PineJetty 1.2.0 by TidyDock Lab
+# 青松坞 PineJetty 1.2.1 by TidyDock Lab · 2026-12-29
+
+Windows 客户端与 macOS 核心能力全面对等（取消“只读预览”限制），继续适用源码可见许可 **`PJ-1.2`**（**仅个人非商用免费**，一切商用、企业内部使用、分发、转售、嵌入与托管须先在[授权申请页](https://www.tidydocklab.com/register/)申请并获取 1 年期离线授权码）：
+
+- 新增 `Windows/Safety.ps1`（并登记进 `Install.ps1`）：14 类核心父目录/记忆/数据库防误删护栏、重复组至少保留 1 份保护、4 维组合筛选、原生 Windows 回收站 helper、`restore.json` + 异常逆序回滚深度清理批处理、7 天历史持久化与通用 BYOK Agent 交接包（`latest-review.json` + JSON 校验）。
+- 升级 `PineJetty.ps1`：扩展主流 Agent 缓存根路径、7 天趋势柱状图、1h/24h 增量提示与常规缓存清理弹窗（默认不勾选、运行中应用预警、安全移入回收站）。
+- 升级 `Workspace.ps1`：补齐全部 9 种扫描模式（`0–8`）、默认 `%USERPROFILE%` + 盘符切换、长期未用天数/MB 阈值、复选框多选批量回收、`inspect` 包内摘要 + Ollama/CLI/手动交接通用复核、交互式安全深度复核（恢复快照锁定只读，离线资源/工具输出分别二次确认）及任务标题列兼容。
+- `Tests/Review.ps1` 新增完整安全测试套件并经 GitHub Actions `windows-latest` PowerShell 5.1 实测通过；Windows 实体机桌面点击与回收站还原体验仍建议真机抽检。
+
+Windows client now reaches core feature parity with macOS under **`PJ-1.2`** (**personal noncommercial use is free only**; commercial, enterprise, distribution, resale, embedding, and hosting uses require a paid 1-year license code from [TidyDock Lab](https://www.tidydocklab.com/register/)). Adds `Windows/Safety.ps1`, 9 scan modes (0–8), 4-way composable filters, multi-select Recycle Bin cleanup, 14 protected parent-folder guardrails, 7-day persistent storage history, interactive deep review with `restore.json`, and universal BYOK Agent review. PowerShell 5.1 syntax & unit tests pass on GitHub Actions `windows-latest`; physical Windows desktop click-through is recommended.
+
+[官网 / Website](https://www.tidydocklab.com/) · [历史授权 / Notices](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.1/NOTICE.md)
+
+# [1.2.0](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.2.0) · 2026-12-29
 
 本版本升级为**源码可见许可 `PJ-1.2`（非 OSI 标准开源许可）**。**仅个人非商用免费**；任何企业内部使用、团队部署、个人接单、付费客户交付等商用用途，以及一切分发、转售、OEM 嵌入与托管服务，未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后签发 **1 年期** 离线授权码，macOS 与 Windows 双端支持离线验签与到期日校验。旧版 `PJ-1.1-r2` 免费回执不再适用于 1.2.0。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.0/LICENSE)。
 
