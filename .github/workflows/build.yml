@@ -50,6 +50,7 @@ jobs:
         run: |
           cargo build --manifest-path Engine/Cargo.toml --locked --release
           cargo test --manifest-path Engine/Cargo.toml --locked --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python Tests/flows.py Engine/target/release/agentsweep-core.exe
       - name: Parse Windows PowerShell scripts
         shell: powershell

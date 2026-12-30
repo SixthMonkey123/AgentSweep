@@ -650,8 +650,9 @@ mod hook_repair_tests {
 
     #[test]
     fn detects_stale_deleted_hook_and_ignores_absent_hook() {
-        let missing = "/nonexistent/AgentSweep.app/Contents/MacOS/agentsweep-core";
-        let current = "/Applications/PineJetty.app/Contents/MacOS/agentsweep-core";
+        let suffix = env::consts::EXE_SUFFIX;
+        let missing = format!("/nonexistent/AgentSweep.app/Contents/MacOS/agentsweep-core{suffix}");
+        let current = &format!("/Applications/PineJetty.app/Contents/MacOS/agentsweep-core{suffix}");
         let wb_stale = json!({
             "hooks": {
                 "Stop": [{

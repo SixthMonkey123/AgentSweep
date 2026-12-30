@@ -84,7 +84,8 @@ class Flows(unittest.TestCase):
         self.call('hook','Codex',data=dict(session_id='main',turn_id='a',hook_event_name='PreToolUse',tool_name='request_user_input'))
         append('event_msg',type='token_count')
         self.assertEqual(self.call('board')['tasks'][0]['status'],'waiting')
-        append('event_msg',type='task_complete',turn_id='a',started_at=stamp,completed_at=stamp,last_agent_message='PRIVATE')
+        # Completion must not predate a hook that crossed a wall-clock second.
+        append('event_msg',type='task_complete',turn_id='a',started_at=stamp,completed_at=int(time.time()),last_agent_message='PRIVATE')
         t,=self.call('board')['tasks']
         self.assertEqual((t['status'],t['evidence']),('ended','session'))
         self.assertNotIn('PRIVATE',(self.home/'.agentsweep/tasks.json').read_text())

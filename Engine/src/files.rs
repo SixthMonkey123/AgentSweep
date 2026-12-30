@@ -2038,7 +2038,7 @@ mod tests {
         let rows = v["rows"].as_array().unwrap();
         let find_row = |suffix: &str| {
             rows.iter()
-                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+                .find(|r| Path::new(r["path"].as_str().unwrap()).ends_with(suffix))
         };
         assert_eq!(find_row(".build").unwrap()["tier"].as_str(), Some("caution"));
         assert_eq!(
@@ -2075,7 +2075,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|r| r["path"].as_str().unwrap().to_string())
+            .map(|r| r["path"].as_str().unwrap().replace('\\', "/"))
             .collect();
         assert!(paths.iter().any(|p| p.ends_with("node_modules/.cache")));
         assert!(!paths.iter().any(|p| p.contains(".git/")));
@@ -2108,7 +2108,7 @@ mod tests {
         let rows = v["rows"].as_array().unwrap();
         let group_of = |suffix: &str| {
             rows.iter()
-                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+                .find(|r| Path::new(r["path"].as_str().unwrap()).ends_with(suffix))
                 .map(|r| r["group"].as_u64().unwrap())
         };
         assert_eq!(group_of("方案_v1.pdf"), group_of("方案_终稿(2).pdf"));
@@ -2141,7 +2141,7 @@ mod tests {
         let rows = v["rows"].as_array().unwrap();
         let group_of = |suffix: &str| {
             rows.iter()
-                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+                .find(|r| Path::new(r["path"].as_str().unwrap()).ends_with(suffix))
                 .map(|r| r["group"].as_u64().unwrap())
         };
         assert_eq!(
@@ -2228,7 +2228,7 @@ mod tests {
         let rows = v["rows"].as_array().unwrap();
         let find = |suffix: &str| {
             rows.iter()
-                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+                .find(|r| Path::new(r["path"].as_str().unwrap()).ends_with(suffix))
         };
         assert_eq!(find("old_installer.dmg").unwrap()["tier"].as_str(), Some("safe"));
         assert_eq!(find("archive_note.txt").unwrap()["tier"].as_str(), Some("keep"));
@@ -2276,7 +2276,7 @@ mod tests {
         let rows = v["rows"].as_array().unwrap();
         let find = |suffix: &str| {
             rows.iter()
-                .find(|r| r["path"].as_str().unwrap().ends_with(suffix))
+                .find(|r| Path::new(r["path"].as_str().unwrap()).ends_with(suffix))
         };
         assert_eq!(find("modify_backup_v2").unwrap()["tier"].as_str(), Some("caution"));
         assert_eq!(find("Default/Cache").unwrap()["tier"].as_str(), Some("safe"));
