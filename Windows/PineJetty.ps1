@@ -18,7 +18,7 @@ try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.2.5'
+$sweepVersion = '1.2.6'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
@@ -128,7 +128,7 @@ function Get-MonitorGroup([string]$agent) {
         default { return $name }
     }
 }
-function Set-StoppedAgents([string[]]$names) {
+function Set-StoppedAgents([string[]]$names, [switch]$Editing) {
     try {
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($script:monitorFile))
         [IO.File]::WriteAllLines($script:monitorFile, $names)
@@ -136,10 +136,9 @@ function Set-StoppedAgents([string[]]$names) {
     } catch {
         [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'PineJetty')
     }
-    Show-SweepFolders
+    if ($Editing) { Update-MonitorRows -Editing } else { Show-SweepFolders }
 }
 function Show-SweepFolders {
-    $list.Items.Clear()
     $roots.Clear()
     foreach ($product in 'WorkBuddy','WorkBuddy AI','Doubao','Codex','Antigravity','Antigravity IDE','@deepseek-ai\dsh-desktop','DeepSeek Harness','Claude','Cursor','Windsurf','Code') {
         foreach ($base in $env:APPDATA,$env:LOCALAPPDATA) {
@@ -170,12 +169,18 @@ function Show-SweepFolders {
         if (Test-SweepDirectory $codex) { Add-SweepBrowserCaches 'Codex' (Join-Path $codex 'Default') }
     }
     foreach ($dir in $custom) { Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir }
+    Update-MonitorRows
+}
+function Update-MonitorRows([switch]$Editing) {
+    if (!$Editing) { $list.Items.Clear() }
     for ($i = $roots.Count - 1; $i -ge 0; $i--) {
         if ($script:stoppedAgents -contains (Get-MonitorGroup $roots[$i].Agent)) {
+            if ($Editing) { $list.Items.RemoveAt($i) }
             $roots.RemoveAt($i)
         }
     }
     foreach ($r in $roots) {
+        if ($Editing) { break }
         $entry = $list.Items.Add($r.Agent)
         [void]$entry.SubItems.Add('…')
         [void]$entry.SubItems.Add($r.Path)
@@ -433,14 +438,13 @@ $list.Add_MouseClick({
     $group = Get-MonitorGroup $selected.Text
     $folder = [string]$selected.Tag
     $isFolder = $group -eq (Get-SweepText '自选目录' 'Custom')
-    $label = if ($isFolder) { $folder } else { $group }
-    $question = Get-SweepText "停止监控 $label？不会删除文件。" "Stop monitoring $label? No files will be deleted."
-    if ([Windows.Forms.MessageBox]::Show($question, 'PineJetty', 'YesNo', 'Question', 'Button2') -ne 'Yes') { return }
     if ($isFolder) {
         [void]$custom.Remove($folder)
-        Show-SweepFolders
+        $roots.RemoveAt($selected.Index)
+        $list.Items.Remove($selected)
+        Update-MonitorRows -Editing
     } else {
-        Set-StoppedAgents ($script:stoppedAgents + $group)
+        Set-StoppedAgents ($script:stoppedAgents + $group) -Editing
     }
 })
 Add-SweepButton (Get-SweepText '恢复监控' 'Restore monitoring') {
@@ -465,7 +469,7 @@ $list.Add_DoubleClick({ if (!$script:editingMonitors) { Open-SweepFolder } })
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 40
 $timer.Add_Tick({
-    if ($script:index -ge $list.Items.Count) { return }
+    if ($script:editingMonitors -or $script:index -ge $list.Items.Count) { return }
     $row = $list.Items[$script:index]
     if ($null -eq $script:pending) {
         $script:pending = [Collections.Generic.Stack[string]]::new()
@@ -500,7 +504,7 @@ Show-SweepFolders
 $timer.Start()
 $storageRefresh = New-Object System.Windows.Forms.Timer
 $storageRefresh.Interval = 600000
-$storageRefresh.Add_Tick({ if($script:index -ge $list.Items.Count){ Show-SweepFolders } })
+$storageRefresh.Add_Tick({ if(!$script:editingMonitors -and $script:index -ge $list.Items.Count){ Show-SweepFolders } })
 $storageRefresh.Start()
 [Windows.Forms.Application]::Run($form)
 $storageRefresh.Dispose()

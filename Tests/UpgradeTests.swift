@@ -34,6 +34,20 @@ import Foundation
     try checkMonitoring()
     let sandbox = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: sandbox) }
+    // Do not wait for a refresh between taps. In-flight scans must not lock the list.
+    let monitorFile = sandbox.appendingPathComponent("monitors.json")
+    let monitors = Model(settingsURL: monitorFile)
+    monitors.editingMonitors = true
+    monitors.stopMonitor(defaults[2].id)
+    precondition(!monitors.busy && monitors.selection == shared)
+    monitors.busy = true
+    monitors.stopMonitor(shared)
+    monitors.stopMonitor(defaults[3].id)
+    precondition(monitors.busy && monitors.editingMonitors && monitors.selection == workspaceCacheID)
+    let reloaded = Model(settingsURL: monitorFile)
+    precondition(reloaded.prefs.agents.count == defaults.count - 3)
+    precondition(reloaded.prefs.blockedIDs == Set([shared, defaults[2].id, defaults[3].id]))
+    print("PASS consecutive removals both idle and mid-scan, without Done or a rescan")
     let profile = sandbox.resolvingSymlinksInPath().appendingPathComponent("session")
     let partition = "Partitions/preview/"
     let watched = ["Cache", "GPUCache", partition + "Code Cache",

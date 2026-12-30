@@ -1,8 +1,8 @@
-# 青松坞 PineJetty 1.2.5 for Windows x64
+# 青松坞 PineJetty 1.2.6 for Windows x64
 
-Windows 在缓存监控页点击「− 编辑」，再点对应行的「×」并确认。点「完成」退出。通过「恢复监控」重新加入应用，自选目录用「添加目录」重新加入。
+Windows 点击「− 编辑」，连续点击各行的「×」，最后点一次「完成」。通过「恢复监控」重新加入应用，自选目录用「添加目录」重新加入。
 
-On Windows, click − Edit in Storage and use × on a row to stop monitoring the app or custom folder. Click Done to exit. Use Restore monitoring for apps and Add folder for custom folders.
+On Windows, click − Edit, then × on multiple rows. Click Done once at the end. Use Restore monitoring for apps and Add folder for custom folders.
 
 本版本采用源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）。**仅个人非商用免费**；一切商用、企业内部使用、分发、转售、嵌入集成与托管服务未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后粘贴 1 年期离线授权码即可验证。详见[使用许可](LICENSE)。
 

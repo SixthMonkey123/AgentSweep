@@ -1,3 +1,13 @@
+# PineJetty 1.2.6 (build 22) · 2026-12-30
+
+修复缓存监控移除一项后其余 × 暂时变灰的问题。点击「−」进入编辑模式，连续点击多张卡片的「×」即可逐个移出监控。每次点击立即生效，最后点一次「完成」。可通过「＋ → 恢复监控」重新加入。不会删除文件或断开任务回调。
+
+Click − to edit the list, then click × on as many cards as needed. Each removal takes effect immediately. Click Done once at the end. Use + → Restore monitoring to bring monitors back. Files and task hooks stay intact.
+
+Windows 点击「− 编辑」，连续点击各行的「×」，最后点一次「完成」。通过「恢复监控」重新加入应用，自选目录用「添加目录」重新加入。
+
+On Windows, click − Edit, then × on multiple rows. Click Done once at the end. Use Restore monitoring for apps and Add folder for custom folders.
+
 # PineJetty 1.2.5 (build 21) · 2026-12-30
 
 Mac 缓存监控中，点击「−」进入编辑模式，点任意卡片右上角的「×」并确认即可停止监控。可以连续移除多项，点「完成」退出。通过「＋ → 恢复监控」重新加入。不会删除文件或断开任务回调。

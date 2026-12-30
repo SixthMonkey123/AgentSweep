@@ -152,7 +152,19 @@ if ((Get-MonitorGroup '.workbuddy') -ne 'WorkBuddy' -or
 function Show-SweepFolders {}
 $script:monitorFile = [IO.Path]::GetTempFileName()
 try {
-    Set-StoppedAgents @('WorkBuddy','Codex')
+    $beginRows = $viewer.IndexOf('function Update-MonitorRows')
+    Invoke-Expression $viewer.Substring($beginRows, $viewer.IndexOf('function Open-SweepFolder') - $beginRows)
+    $roots = [Collections.Generic.List[object]]::new()
+    $list = [pscustomobject]@{ Items = [Collections.Generic.List[string]]::new() }
+    foreach ($app in 'WorkBuddy','.workbuddy','Codex','Cursor') {
+        $roots.Add([pscustomobject]@{Agent=$app})
+        $list.Items.Add($app)
+    }
+    Set-StoppedAgents @('WorkBuddy') -Editing
+    Set-StoppedAgents ($script:stoppedAgents + 'Codex') -Editing
+    if ($list.Items.Count -ne 1 -or $list.Items[0] -ne 'Cursor' -or $roots.Count -ne 1) {
+        throw 'Consecutive monitor removals must preserve the remaining rows'
+    }
     if ([IO.File]::ReadAllLines($script:monitorFile).Length -ne 2) { throw 'Stop monitoring' }
     Set-StoppedAgents @()
     if ($script:stoppedAgents.Count -or [IO.File]::ReadAllLines($script:monitorFile).Length) { throw 'Restore monitoring' }

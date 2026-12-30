@@ -30,6 +30,8 @@ final class Model: ObservableObject {
   @Published var deepReport: DeepReport?
   var deepDate = Date.distantPast
   @Published var busy = false
+  @Published var editingMonitors = false
+  @Published private(set) var cleaningID: String?
   @Published var last: Date?
   @Published var newApps = [Agent]()
   @Published var banner = ""
@@ -52,8 +54,10 @@ final class Model: ObservableObject {
   var totalStale: Int64 { data.values.reduce(0) { $0 + $1.staleSize } }
   var active: Agent { prefs.agents.first { $0.id == selection } ?? defaults[0] }
   var current: Report { data[selection] ?? Report() }
-  init() {
-    if let raw = try? Data(contentsOf: storeURL),
+  private let settingsURL: URL
+  init(settingsURL: URL = storeURL) {
+    self.settingsURL = settingsURL
+    if let raw = try? Data(contentsOf: settingsURL),
       let p = try? JSONDecoder().decode(Prefs.self, from: raw)
     {
       prefs = p
@@ -65,9 +69,9 @@ final class Model: ObservableObject {
   func save() {
     do {
       try fm.createDirectory(
-        at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-      try JSONEncoder().encode(prefs).write(to: storeURL, options: .atomic)
-      try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeURL.path)
+        at: settingsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try JSONEncoder().encode(prefs).write(to: settingsURL, options: .atomic)
+      try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: settingsURL.path)
     } catch { banner = L("设置未能保存 · ", "Could not save settings · ") + error.localizedDescription }
   }
   func log(_ msg: String) {
@@ -163,7 +167,9 @@ final class Model: ObservableObject {
           self.deepDate = Date()
           self.deepReport = deep
         }
-        self.data = result
+        // A user can stop several monitors while this snapshot is being scanned.
+        let monitored = Set(self.prefs.agents.map(\.id))
+        self.data = result.filter { monitored.contains($0.key) }
         self.free = free
         self.newApps = found.filter {
           !self.prefs.blockedIDs.contains($0.id) && !self.prefs.agents.map(\.id).contains($0.id)
@@ -186,14 +192,15 @@ final class Model: ObservableObject {
     return (data[id]?.size ?? 0) - start.size
   }
   func notice(_ key: String, _ text: String, _ id: String?, hours: Double = 4) {
-    guard (prefs.snooze[key] ?? .distantPast) < Date(), !unloading else { return }
+    guard !editingMonitors, (prefs.snooze[key] ?? .distantPast) < Date(), !unloading else { return }
     prefs.snooze[key] = Date().addingTimeInterval(hours * 3600)
     log(text)
     banner = text
     unloading = true
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
       defer { self.unloading = false }
-      guard !self.deepOpen, self.reviewID == nil && !self.settings else { return }
+      guard !self.editingMonitors, !self.deepOpen, self.reviewID == nil && !self.settings else { return }
+      if let id, !self.prefs.agents.contains(where: { $0.id == id }) { return }
       if ask(L("青松坞 PineJetty", "PineJetty"), text, [L("查看详情", "View"), L("稍后提醒", "Later")]) == 0 {
         if let id {
           self.selection = id
@@ -319,7 +326,7 @@ final class Model: ObservableObject {
       if unloading { appNotice.formUnion(newApps.map(\.id)) }
     }
     save()
-    if !pauseAutomatic(), let a = automatic.first,
+    if !editingMonitors, !pauseAutomatic(), let a = automatic.first,
       prefs.agents.contains(where: { $0.id == a.id && $0.mode == 2 }),
       !unloading, !settings, reviewID == nil, let items = data[a.id]?.items
     {
@@ -336,10 +343,12 @@ final class Model: ObservableObject {
       banner = L("请先保存并退出相关应用", "Save and quit the relevant apps first.")
       return
     }
+    cleaningID = a.id
     busy = true
     DispatchQueue.global(qos: .utility).async {
       let out = clean(a, items, automatic: auto, original: original, permanent: permanent)
       DispatchQueue.main.async {
+        self.cleaningID = nil
         self.busy = false
         let action = permanent ? L("永久删除", "Permanently deleted") : L("移入废纸篓", "Moved to Trash")
         if !out.trashPaths.isEmpty {
@@ -414,6 +423,12 @@ final class Model: ObservableObject {
       L("只移出缓存监控列表，不会删除文件。可从 ＋ 菜单恢复监控。",
         "No files will be deleted. Restore monitoring from the + menu."),
       [L("取消", "Cancel"), L("停止监控", "Stop monitoring")]) == 1, !busy else { return }
+    stopMonitor(id)
+  }
+
+  // Only changes the monitor list. Keep other cards usable during scans.
+  func stopMonitor(_ id: String) {
+    guard cleaningID != id, prefs.agents.contains(where: { $0.id == id }) else { return }
     prefs.stopMonitoring(id)
     if selection == id { selection = prefs.agents.first?.id ?? "" }
     data[id] = nil
@@ -424,6 +439,7 @@ final class Model: ObservableObject {
     status?(bytes(total))
     observe()
     save()
-    refresh()
+    // Reconcile shared paths on the next scheduled refresh, never per click.
+    dirty = true
   }
 }
