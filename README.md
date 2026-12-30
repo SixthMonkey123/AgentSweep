@@ -22,17 +22,17 @@ Free personal noncommercial use includes 10 monitors in total. Each app uses one
 
 Source-available license (`PJ-1.2` — **NOT** an OSI-approved open-source license). **Personal noncommercial use is free.** ALL commercial use — including company-internal work, R&D, employment, freelance/paid projects, paid courses, and client deliverables — and ALL redistribution, resale, OEM/product embedding, and hosted/SaaS offerings are **strictly prohibited without prior approval, payment, and an official 1-year `PJ-1.2` license code** from TidyDock Lab. [Request a commercial license](https://www.tidydocklab.com/register/), then paste the issued code on macOS or Windows to verify offline. See [terms](LICENSE).
 
-[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.0) · [Historical licenses / 历史授权](NOTICE.md)
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.0) · [Notices](NOTICE.md)
 
 Disconnect hooks and quit AgentSweep before upgrading. Reconnect them in PineJetty. The existing settings directory is preserved. Run one copy at a time.
 
-## 0.5.0 · Deep review
+## Cache alerts and deep review
 
 Storage → Deep review separates rebuildable caches, offline data and 45-day-old process files. Both macOS and Windows require explicit selection and confirmation, show separate warnings for offline data and tool output, lock recovery snapshots read-only, re-verify fingerprints, and record `restore.json` before moving items to Trash / Recycle Bin. See [restoration](docs/WORKSPACE.md).
 
-Since v0.4.1, Storage flags apps at 3 GB and 5 GB and highlights growth of 500 MB within 24 hours. macOS counts hard-linked files once. These thresholds never trigger deep cleanup.
+Storage flags apps at 3 GB and 5 GB and highlights growth of 500 MB within 24 hours. macOS counts hard-linked files once. These thresholds never trigger deep cleanup.
 
-## What's new in 0.4.0 (Open-Source Local Edition)
+## Task board and disk management
 
 The Mac app stays in the Dock and menu bar. Click to reopen on the active desktop. Filter tasks by status and check each signal source. Connected Codex monitoring also reads recent local session metadata.
 
@@ -57,7 +57,7 @@ One 383 MB presentation generated 80 temporary editing directories and 70 PPTX s
 
 ## Build locally
 
-**macOS 15+**, Xcode with the macOS SDK and Swift 6 toolchain. Build on your target CPU. The macOS release targets Apple silicon. Install current stable Rust. A Git checkout fetches locked dependencies on first build. The release source tarball includes them.
+**macOS 15+**, Xcode with the macOS SDK and Swift 6 toolchain. Use an Apple silicon Mac for the bundled monitoring runtime. Install current stable Rust. A Git checkout fetches locked dependencies on first build. The release source tarball includes them.
 
 ```sh
 /bin/zsh build.zsh
@@ -82,6 +82,6 @@ Manual review defaults to Trash. Permanent deletion requires explicit selection 
 
 - [Source map and release process](docs/RELEASING.md)
 - [Rule format](Rules/README.md) · [Privacy](PRIVACY.md)
-- [PineJetty 1.2 (PJ-1.2)](LICENSE) · [Upstream credits and notices](NOTICE.md)
+- [Software license (PJ-1.2)](LICENSE) · [Upstream credits and notices](NOTICE.md)
 
 Independent project, unaffiliated with the monitored vendors. Cleanup tests use disposable data and simulated Trash. Real-file recovery and Windows device validation remain open.

@@ -24,7 +24,7 @@ macOS 应用菜单及菜单栏右键菜单、Windows 工具栏及托盘菜单都
 
 View license texts offline or open the versioned source from the macOS application or status menu, or the Windows toolbar or tray menu. Only personal noncommercial use is free; commercial, enterprise, distribution, and resale uses require a paid 1-year `PJ-1.2` license code verified offline.
 
-## 深度清理（0.5.0）
+## 深度清理
 
 「缓存监控 → 深度清理」跨应用列出已知目录。3 GB 橙色、5 GB 红色，近 24 小时有可比记录且增长达到 500 MB 时也提示。大小只触发提醒。Mac 在常规刷新时更新候选列表，两次自动复核至少间隔 10 分钟，可随时手动重扫。
 

@@ -22,17 +22,17 @@ Mac 缓存监控中，点击「−」进入编辑模式，连续点击多张卡�
 
 本版本采用**源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）**。**仅个人非商用免费**；企业内部办公、研发、团队部署、个人接单、制作收费客户成果等**一切商用行为，以及任何形式的分发、转售、嵌入集成与托管服务，未经许可方知情审批与付费授权一律禁止**。请先前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后获取 **1 年期** 离线授权码并在两端粘贴验证。详见[使用许可](LICENSE)。
 
-[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.0) · [Historical licenses / 历史授权](NOTICE.md)
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.0) · [许可与致谢](NOTICE.md)
 
 从 AgentSweep 升级前，请先停用旧版回调并退出旧程序。安装 PineJetty 后再接入。保留原设置目录。旧版和新版不要同时运行。
 
-## 0.5.0 · 深度清理
+## 缓存提醒与深度清理
 
 进入「缓存监控 → 深度复核」，按需复核普通缓存、离线资源和超过 45 天的过程文件。macOS 与 Windows 均需手动勾选确认，离线资源和工具输出各自单独确认，快照锁定只读，执行前二次校验并写入 `restore.json` 后移入废纸篓/回收站。详见[恢复方法](docs/WORKSPACE.md)。
 
-相比 v0.4.1，缓存监控按应用标出 3 GB 和 5 GB 两档占用，并提示近 24 小时内增长达到 500 MB 的应用。Mac 统计硬链接时只计一次。超过阈值不会触发深度清理。
+缓存监控按应用标出 3 GB 和 5 GB 两档占用，并提示近 24 小时内增长达到 500 MB 的应用。Mac 统计硬链接时只计一次。超过阈值不会触发深度清理。
 
-## 0.4.0 开源本地版更新亮点
+## 任务看板与磁盘管理
 
 Mac 版常驻 Dock 和菜单栏，点击图标在当前桌面唤回。看板可按待处理、执行中、待核实和已结束筛选，并标明信息来源。启用 Codex 后也会只读核对近期本地会话状态。
 
@@ -63,7 +63,7 @@ Mac 版常驻 Dock 和菜单栏，点击图标在当前桌面唤回。看板可�
 
 ## 安装
 
-**Mac** 需要 macOS 15 或以上，安装含 macOS SDK 和 Swift 6 的 Xcode。解压源码，在项目根目录运行以下命令。另需稳定版 Rust，首次构建下载锁定的依赖，输出与当前 Mac 的 CPU 架构一致。
+**Mac** 需要 macOS 15 或以上，安装含 macOS SDK 和 Swift 6 的 Xcode。解压源码，在项目根目录运行以下命令。另需稳定版 Rust，请在搭载 Apple 芯片的 Mac 上构建，以便加载随附的监控组件。
 
 ```sh
 /bin/zsh build.zsh
@@ -84,6 +84,6 @@ open dist/PineJetty.app
 - 快照另行保护最近两份。处理较早快照时，须另选内容完全相同的正式稿。不同版本会跳过。PPT 不自动清理。
 - 默认移到系统废纸篓。手动审查勾选「永久删除」并确认后无法恢复。自动清理只移到废纸篓。**监控占用、候选大小与实际释放量是三个不同的数值。** 清空废纸篓前请确认不再需要恢复。
 
-[安全边界](SECURITY.md) · [隐私](PRIVACY.md) · [规则格式](Rules/README.md) · [PineJetty 1.2 (PJ-1.2)](LICENSE) · [上游致谢](NOTICE.md)
+[安全边界](SECURITY.md) · [隐私](PRIVACY.md) · [规则格式](Rules/README.md) · [使用许可（PJ-1.2）](LICENSE) · [上游致谢](NOTICE.md)
 
 清理测试使用了隔离数据和模拟废纸篓，真实文件恢复及 Windows 真机体验仍需验证。项目独立维护，与所列应用厂商无隶属关系。
