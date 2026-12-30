@@ -13,6 +13,8 @@ Install Rust stable. Run python3 scripts/notices.py after dependency changes. Ru
 
 ## Before public release
 
+- Lead release notes with verified additions and improvements. Describe what users can do and identify platform differences. Keep edition details in the product guide and license section. Link to those terms from the download page. Only make performance or search coverage claims backed by a corresponding change and test.
+
 - Confirm repository owner, visibility, license, public author identity and upstream notices. Remove private details from issue screenshots.
 - Maintain separate statuses for source build, app launch, login item approval, Trash recovery and Windows device use. Do not promise recovery after emptying Trash.
 - Review multi-document protection and recovery on disposable data before promoting cleanup as stable. A successful build does not cover these behaviors.

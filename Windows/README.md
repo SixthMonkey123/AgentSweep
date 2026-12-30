@@ -1,12 +1,18 @@
 # 青松坞 PineJetty 1.3.0 for Windows x64
 
-个人非商用免费版最多同时监控 10 项。每个应用计 1 项，内置缓存路径不另计。每个自选目录另计 1 项。有效 PJ-1.2 付费授权可解锁 Pro 无限监控。超出名额的旧配置会暂停，移出监控不会删除文件。仅授权与监控注册调度模块以闭源二进制形式提供，其余客户端代码按 PJ-1.2 公开可查。
+缓存监控页会显示正在监控的项目数，并标记暂停项。
 
-Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.
+The cache monitor shows the active count and marks paused items.
 
 Windows 点击「− 编辑」，连续点击各行的「×」，最后点一次「完成」。通过「恢复监控」重新加入应用，自选目录用「添加目录」重新加入。
 
 On Windows, click − Edit, then × on multiple rows. Click Done once at the end. Use Restore monitoring for apps and Add folder for custom folders.
+
+## 版本与许可 / Editions and licensing
+
+个人非商用免费版最多同时监控 10 项。每个应用计 1 项，内置缓存路径不另计。每个自选目录另计 1 项。有效 PJ-1.2 付费授权可解锁 Pro 无限监控。超出名额的旧配置会暂停，移出监控不会删除文件。仅授权与监控注册调度模块以闭源二进制形式提供，其余客户端代码按 PJ-1.2 公开可查。
+
+Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.
 
 本版本采用源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）。**仅个人非商用免费**；一切商用、企业内部使用、分发、转售、嵌入集成与托管服务未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后粘贴 1 年期离线授权码即可验证。详见[使用许可](LICENSE)。
 

@@ -1,8 +1,12 @@
 # PineJetty 1.3.0 (build 23) · 2026-12-30
 
-个人非商用免费版最多同时监控 10 项。每个应用计 1 项，内置缓存路径不另计。每个自选目录另计 1 项。有效 PJ-1.2 付费授权可解锁 Pro 无限监控。超出名额的旧配置会暂停，移出监控不会删除文件。仅授权与监控注册调度模块以闭源二进制形式提供，其余客户端代码按 PJ-1.2 公开可查。
+- **监控状态一目了然**。缓存监控页显示正在监控的项目数，暂停的项目也有清晰标记。
+- **自选监控顺序**。在 macOS 上，右键点击暂停的项目，选择「优先监控」。重新打开应用后仍保留你的选择。
+- **恢复监控更省事**。Mac 会保留已暂停的应用和目录设置，恢复时无需重新添加。
 
-Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.
+- **See monitor status at a glance.** Check the active count and spot paused items directly in the cache monitor.
+- **Choose what to monitor first on macOS.** Right-click a paused item and choose “Monitor first”. PineJetty remembers your choice after you restart.
+- **Resume with your settings intact.** On Mac, paused apps and folders keep their settings, so you can resume monitoring without adding them again.
 
 # PineJetty 1.2.6 (build 22) · 2026-12-30
 
