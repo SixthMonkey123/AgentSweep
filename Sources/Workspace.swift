@@ -6,6 +6,12 @@ struct RunInfo: Decodable, Identifiable {
   let time, start: Int
   let outputs: [String]
   let turn, evidence: String
+  let title: String?
+  var displayTitle: String {
+    let t = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if !t.isEmpty { return t }
+    return folder
+  }
   var group: Int {
     switch status {
     case "waiting": return 1
@@ -300,14 +306,15 @@ final class Workspace: ObservableObject {
       guard let list = r.tasks else { return }
       self.enabled = r.enabled ?? []
       let fresh = list.filter { t in
-        ["waiting", "ended", "failed", "interrupted"].contains(t.status)
+        ["waiting", "verify", "ended", "failed", "interrupted"].contains(t.status)
           && !self.notices.contains(t.noticeID)
-          && (0..<60).contains(Int(Date().timeIntervalSince1970) - t.time)
+          && (0..<180).contains(Int(Date().timeIntervalSince1970) - t.time)
       }
       if self.initialized && args.first == "board", let t = fresh.first {
-        let context = t.folder.isEmpty || t.cwd.isEmpty ? "" : " · " + String(t.folder.prefix(22))
-        self.notify?(
-          "\(t.name) · \(t.label)" + context + (fresh.count > 1 ? "  +\(fresh.count-1)" : ""))
+        let headline =
+          "\(t.name) · \(t.label)" + (fresh.count > 1 ? "  +\(fresh.count - 1)" : "")
+        let detail = String(t.displayTitle.prefix(40))
+        self.notify?(detail.isEmpty ? headline : "\(headline)\n\(detail)")
       }
       self.notices = Set(list.map(\.noticeID))
       self.tasks = list

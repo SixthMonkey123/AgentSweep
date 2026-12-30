@@ -18,7 +18,7 @@ try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.2.1'
+$sweepVersion = '1.2.2'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }

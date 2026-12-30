@@ -1,4 +1,16 @@
-# 青松坞 PineJetty 1.2.1 by TidyDock Lab · 2026-12-29
+# 青松坞 PineJetty 1.2.2 by TidyDock Lab · 2026-12-30
+
+修复应用改名/移动或来源客户端关闭提醒后漏提示的问题，继续适用源码可见许可 **`PJ-1.2`**（**仅个人非商用免费**，一切商用、企业内部使用、分发、转售、嵌入与托管须先在[授权申请页](https://www.tidydocklab.com/register/)申请并获取 1 年期离线授权码）：
+
+- **自动修复失效回调路径（`repair_stale_hooks`）**：当已启用来源（WorkBuddy / WorkBuddy AI / Codex / Antigravity）的回调命令指向已不存在的旧应用路径时，`board` 刷新自动将其原子更新到当前 `agentsweep-core` 路径；用户主动删除的回调不会被擅自重新添加。
+- **新增 WorkBuddy / WorkBuddy AI 本地只读兜底（`Engine/src/workbuddy.rs`）**：只读读取 `~/.workbuddy/workbuddy.db` 与 `~/.workbuddy-ai/workbuddy.db` 的 `sessions` 元数据（不读聊天正文、忽略仅因同步导致的 `updated_at` 变更），在回调失效或客户端静音时仍能同步状态与任务标题，并绝不覆盖活跃的等待/确认回调。
+- **macOS 浮窗与通知增强**：增加多屏屏幕回退（`NSScreen.main ?? NSScreen.screens.first`）、提示音（`Glass`）、关闭按钮与边框、停留时长延至 10s/12s，并将新鲜通知窗口从 `60s` 放宽至 `180s`、纳入 `verify` 待核实告警与任务标题显示。
+
+Fixes missed notifications after app rename/move or when Agent clients mute their own alerts under **`PJ-1.2`**: adds automatic stale hook path repair, read-only `workbuddy.db` fallback monitoring for WorkBuddy / WorkBuddy AI (metadata only, ignores sync-only `updated_at`), and hardened macOS floating toast alerts (screen fallback, sound cue, close button, 10s/12s duration, 180s freshness window, `verify` alerts, and task titles).
+
+[官网 / Website](https://www.tidydocklab.com/) · [历史授权 / Notices](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.2/NOTICE.md)
+
+# [1.2.1](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.2.1) · 2026-12-29
 
 Windows 客户端与 macOS 核心能力全面对等（取消“只读预览”限制），继续适用源码可见许可 **`PJ-1.2`**（**仅个人非商用免费**，一切商用、企业内部使用、分发、转售、嵌入与托管须先在[授权申请页](https://www.tidydocklab.com/register/)申请并获取 1 年期离线授权码）：
 

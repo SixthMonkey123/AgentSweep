@@ -12,30 +12,61 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var toast: NSPanel?
   func notify(_ message: String) {
     toast?.orderOut(nil)
-    guard let rect = NSScreen.main?.visibleFrame else { return }
+    guard let rect = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
+    NSSound(named: NSSound.Name("Glass"))?.play()
+    let parts = message.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true)
+    let headline = parts.first.map(String.init) ?? message
+    let detail = parts.count > 1 ? String(parts[1]) : ""
+    let urgent = headline.contains("需要你处理") || headline.contains("授权结果未知")
+      || headline.contains("Needs") || headline.contains("unconfirmed")
     let panel = NSPanel(
-      contentRect: NSRect(x: rect.maxX - 364, y: rect.maxY - 105, width: 348, height: 88),
+      contentRect: NSRect(x: rect.maxX - 392, y: rect.maxY - 116, width: 376, height: 100),
       styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
     panel.level = .floating
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.contentView = NSHostingView(
-      rootView: Button { [weak self] in
-        self?.workspace.filter = 0
-        self?.workspace.page = 1
-        self?.toast?.orderOut(nil)
-        self?.show()
-      } label: {
-        VStack(alignment: .leading, spacing: 6) {
-          Label("PineJetty", systemImage: "bell.fill").foregroundStyle(sea)
-          Text(message).font(.headline)
-        }.frame(width: 320, height: 80).background(
-          .regularMaterial, in: RoundedRectangle(cornerRadius: 15))
-      }.buttonStyle(.plain))
+      rootView: ZStack(alignment: .topTrailing) {
+        Button { [weak self] in
+          self?.workspace.filter = 0
+          self?.workspace.page = 1
+          self?.toast?.orderOut(nil)
+          self?.show()
+        } label: {
+          VStack(alignment: .leading, spacing: 4) {
+            Label(L("青松坞 PineJetty", "PineJetty"), systemImage: "bell.fill")
+              .font(.caption).foregroundStyle(urgent ? .orange : sea)
+            Text(headline).font(.headline).lineLimit(1)
+            if !detail.isEmpty {
+              Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                .truncationMode(.tail)
+            }
+          }
+          .padding(.horizontal, 14).padding(.vertical, 10)
+          .padding(.trailing, 18)
+          .frame(width: 360, height: 92, alignment: .leading)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15))
+          .overlay(
+            RoundedRectangle(cornerRadius: 15)
+              .strokeBorder((urgent ? Color.orange : sea).opacity(0.45), lineWidth: 1)
+          )
+        }.buttonStyle(.plain)
+        Button { [weak panel] in
+          panel?.orderOut(nil)
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.system(size: 14))
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 9)
+        .padding(.trailing, 10)
+      })
     panel.orderFrontRegardless()
     toast = panel
-    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak panel] in panel?.orderOut(nil) }
+    let hold: TimeInterval = urgent ? 12 : 10
+    DispatchQueue.main.asyncAfter(deadline: .now() + hold) { [weak panel] in panel?.orderOut(nil) }
   }
   var window: NSWindow!
   var item: NSStatusItem!

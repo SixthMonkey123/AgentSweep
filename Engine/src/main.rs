@@ -73,6 +73,8 @@ struct Task {
     source: String,
     turn: String,
     cwd: String,
+    #[serde(default)]
+    title: String,
     start: u64,
     time: u64,
     status: String,
@@ -397,6 +399,82 @@ fn adjust(source: &str, enable: bool) -> R<()> {
 mod codex;
 mod deepseek;
 mod files;
+mod workbuddy;
+
+/// 判断用户配置里属于本应用的 hook 是否指向已失效（不存在）的旧路径。
+fn find_stale_owned_hook(source: &str, v: &V, current_exe: &str) -> bool {
+    let suffix = format!("agentsweep-core{}\" hook {source}", env::consts::EXE_SUFFIX);
+    let section = if source == "Antigravity" {
+        "agentsweep-monitor"
+    } else {
+        "hooks"
+    };
+    let Some(map) = v.get(section).and_then(|x| x.as_object()) else {
+        return false;
+    };
+    let check_cmd = |item: &V| -> bool {
+        let Some(cmd) = item["command"].as_str() else {
+            return false;
+        };
+        if !cmd.starts_with('"') || !cmd.ends_with(&suffix) {
+            return false;
+        }
+        let Some(end_q) = cmd[1..].find('"') else {
+            return false;
+        };
+        let old_exe = &cmd[1..1 + end_q];
+        old_exe != current_exe && !Path::new(old_exe).exists()
+    };
+    for groups in map.values() {
+        let Some(arr) = groups.as_array() else {
+            continue;
+        };
+        for g in arr {
+            if check_cmd(g) {
+                return true;
+            }
+            if let Some(inner) = g.get("hooks").and_then(|x| x.as_array()) {
+                if inner.iter().any(check_cmd) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// 当应用改名或移动后（旧路径已不存在），自动把已启用来源的 hook 修复到当前可执行路径。
+fn repair_stale_hooks(enabled: &[String]) {
+    let Ok(exe) = env::current_exe() else {
+        return;
+    };
+    let Some(current) = exe.to_str() else {
+        return;
+    };
+    for source in enabled {
+        if !matches!(
+            source.as_str(),
+            "WorkBuddy" | "WorkBuddyAI" | "Codex" | "Antigravity"
+        ) {
+            continue;
+        }
+        let Ok(path) = config(source) else {
+            continue;
+        };
+        if path.is_symlink() || !path.is_file() {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_slice::<V>(&bytes) else {
+            continue;
+        };
+        if find_stale_owned_hook(source, &v, current) {
+            let _ = adjust(source, true);
+        }
+    }
+}
 fn run(args: &[String]) -> R<V> {
     if args.get(1).map(String::as_str) == Some("deep-review") {
         return files::deep_review(args);
@@ -434,22 +512,28 @@ fn run(args: &[String]) -> R<V> {
             } else {
                 state.tasks.retain(|t| t.source != source);
                 if source == "DeepSeek" {
-                    state.seen.retain(|k, _| k.starts_with("cx"))
+                    state
+                        .seen
+                        .retain(|k, _| k.starts_with("cx") || k.starts_with("wb") || k.starts_with("wa"))
                 } else if source == "Codex" {
                     state.seen.retain(|k, _| !k.starts_with("cx"))
+                } else if source == "WorkBuddy" {
+                    state.seen.retain(|k, _| !k.starts_with("wb"))
+                } else if source == "WorkBuddyAI" {
+                    state.seen.retain(|k, _| !k.starts_with("wa"))
                 }
             }
             state.save()?
         }
         "dismiss" => {
-            if let Some(t) = state
-                .tasks
-                .iter()
-                .find(|t| t.key == source && t.source == "Codex")
-            {
-                state
-                    .seen
-                    .insert(format!("cxdismiss-{}-{}", t.key, t.turn), now());
+            if let Some(t) = state.tasks.iter().find(|t| t.key == source) {
+                if t.source == "Codex" {
+                    state
+                        .seen
+                        .insert(format!("cxdismiss-{}-{}", t.key, t.turn), now());
+                } else if matches!(t.source.as_str(), "WorkBuddy" | "WorkBuddyAI") {
+                    state.seen.insert(workbuddy::dismiss_key(&t.source, t), now());
+                }
             }
             state.tasks.retain(|t| t.key != source);
             state.save()?
@@ -458,7 +542,34 @@ fn run(args: &[String]) -> R<V> {
         _ => return Err("Unknown command".into()),
     }
     drop(_l);
+    if arg(1) == "board" {
+        repair_stale_hooks(&state.enabled);
+    }
     let mut skipped = 0;
+    for wb_src in ["WorkBuddy", "WorkBuddyAI"] {
+        if state.enabled.iter().any(|s| s == wb_src) {
+            match workbuddy::changes(wb_src, &state) {
+                Ok(changes) if !changes.is_empty() => {
+                    let _guard = lock()?;
+                    state = State::read()?;
+                    if state.enabled.iter().any(|s| s == wb_src) {
+                        for (id, time, task) in changes {
+                            if let Some((prefix, _)) = id.split_once('-') {
+                                state.seen.retain(|k, _| !k.starts_with(prefix));
+                            }
+                            state.seen.insert(id, time);
+                            if let Some(t) = task {
+                                workbuddy::merge(&mut state, t);
+                            }
+                        }
+                        state.save()?;
+                    }
+                }
+                Err(_) => skipped += 1,
+                _ => {}
+            }
+        }
+    }
     if state.enabled.iter().any(|s| s == "Codex") {
         match codex::changes(&state) {
             Ok(changes) if !changes.is_empty() => {
@@ -531,4 +642,52 @@ fn main() {
         return;
     }
     println!("{}", r.unwrap_or_else(|e| json!({"error":e.to_string()})))
+}
+
+#[cfg(test)]
+mod hook_repair_tests {
+    use super::*;
+
+    #[test]
+    fn detects_stale_deleted_hook_and_ignores_absent_hook() {
+        let missing = "/nonexistent/AgentSweep.app/Contents/MacOS/agentsweep-core";
+        let current = "/Applications/PineJetty.app/Contents/MacOS/agentsweep-core";
+        let wb_stale = json!({
+            "hooks": {
+                "Stop": [{
+                    "hooks": [{
+                        "type": "command",
+                        "command": format!("\"{missing}\" hook WorkBuddy"),
+                        "timeout": 3
+                    }]
+                }]
+            }
+        });
+        assert!(find_stale_owned_hook("WorkBuddy", &wb_stale, current));
+
+        let ag_stale = json!({
+            "agentsweep-monitor": {
+                "Stop": [{
+                    "type": "command",
+                    "command": format!("\"{missing}\" hook Antigravity"),
+                    "timeout": 3
+                }]
+            }
+        });
+        assert!(find_stale_owned_hook("Antigravity", &ag_stale, current));
+
+        let wb_current = json!({
+            "hooks": {
+                "Stop": [{
+                    "hooks": [{
+                        "type": "command",
+                        "command": format!("\"{current}\" hook WorkBuddy"),
+                        "timeout": 3
+                    }]
+                }]
+            }
+        });
+        assert!(!find_stale_owned_hook("WorkBuddy", &wb_current, current));
+        assert!(!find_stale_owned_hook("WorkBuddy", &json!({}), current));
+    }
 }
