@@ -185,13 +185,13 @@ func candidates(_ a: Agent) -> [Root] {
       list.append(Root(path: compiled, title: L("应用编译缓存", "App code cache"),
                        kind: .watch, browserCache: true))
     }
-    add(base + "/cache", L("运行缓存", "Runtime cache"))
-    add(base + "/editor-sdk-static-cache", L("编辑器静态资源", "Editor assets"))
+    add(base + "/cache", L("运行缓存", "Runtime cache"), .cache)
+    add(base + "/editor-sdk-static-cache", L("编辑器静态资源", "Editor assets"), .cache)
     add(base + "/sessions", L("会话记录", "Sessions"))
-    add(base + "/tmp", L("过程临时文件", "Temp files"))
+    add(base + "/tmp", L("过程临时文件", "Temp files"), .cache)
     add(base + "/logs", L("运行日志", "Logs"), .logs)
     add(base + "/editor-sdk-backup", L("编辑器备份", "Editor backup"))
-    add(base + "/knowledge-upload-tmp", L("上传暂存", "Pending uploads"))
+    add(base + "/knowledge-upload-tmp", L("上传暂存", "Pending uploads"), .cache)
     add(base + "/workspace", L("过程工作区", "Workspace"))
     add(base + "/projects", L("项目会话记录", "Projects"))
     add(home + (a.id == workIDs[0] ? "/WorkBuddy" : "/WorkBuddy AI"), L("历史工作区目录", "WorkBuddy history"))
@@ -199,33 +199,39 @@ func candidates(_ a: Agent) -> [Root] {
     names.append("Codex")
     // Library/Caches/Codex is already covered by the application cache root.
     list += browserCacheRoots(home + "/Library/Application Support/Codex/Default")
-    add(home + "/.codex/cache", L("模型与工具缓存", "Model & tool cache"))
+    add(home + "/.codex/cache", L("模型与工具缓存", "Model & tool cache"), .cache)
     add(home + "/.codex/sessions", L("会话记录", "Sessions"))
     add(home + "/.codex/archived_sessions", L("归档会话", "Archived sessions"))
-    add(home + "/.codex/tmp", L("过程临时文件", "Temp files"))
+    add(home + "/.codex/tmp", L("过程临时文件", "Temp files"), .cache)
     add(home + "/.codex/worktrees", L("工作树缓存", "Worktrees"))
     add(home + "/.codex/log", L("运行日志", "Logs"), .logs)
   case "com.bot.pc.doubao":
     let d = home + "/Library/Application Support/Doubao/"
     add(d + "sdk_storage/log", L("运行日志", "Logs"), .logs)
-    add(d + "gecko_cache", L("资源缓存", "Resources"))
-    add(d + "update/update_download", L("更新包", "Updates"))
-    add(d + "ClipboardTemp", L("剪贴板暂存", "Clipboard staging"))
+    add(d + "gecko_cache", L("资源缓存", "Resources"), .cache)
+    add(d + "update/update_download", L("更新包", "Updates"), .cache)
+    add(d + "ClipboardTemp", L("剪贴板暂存", "Clipboard staging"), .cache)
   case "com.google.antigravity":
     names += ["Antigravity IDE", "antigravity", "com.google.antigravity-ide"]
-    add(home + "/.gemini/antigravity/cache", L("运行缓存", "Runtime cache"))
+    add(home + "/.gemini/antigravity/cache", L("运行缓存", "Runtime cache"), .cache)
     add(home + "/.gemini/antigravity/brain", L("会话产物与截图", "Session artifacts"))
     add(home + "/.gemini/antigravity/sidecar_data", L("后台任务数据", "Sidecar data"))
     add(home + "/.gemini/antigravity/recordings", L("录制缓存", "Recordings"))
     add(home + "/.gemini/antigravity/log", L("运行日志", "Logs"), .logs)
   case "com.deepseek.dsh":
     names += ["@deepseek-ai/dsh-desktop", "dsh-desktop"]
-    add(home + "/Library/Caches/@deepseek-aidsh-desktop-updater", L("桌面更新包", "Desktop updates"))
+    add(home + "/Library/Caches/@deepseek-aidsh-desktop-updater", L("桌面更新包", "Desktop updates"), .cache)
     add(home + "/.dsh/sessions", L("会话记录", "Sessions"))
-    add(home + "/.dsh/cache", L("运行缓存", "Runtime cache"))
-    add(home + "/.dsh/tmp", L("过程临时文件", "Temp files"))
+    add(home + "/.dsh/cache", L("运行缓存", "Runtime cache"), .cache)
+    add(home + "/.dsh/tmp", L("过程临时文件", "Temp files"), .cache)
     add(home + "/.dsh/logs", L("运行日志", "Logs"), .logs)
-  default: break
+  default:
+    if a.id.lowercased().contains("ollama") || a.name.lowercased() == "ollama" {
+      add(home + "/.ollama/models", L("本地大模型权重", "Local model weights"))
+      add(home + "/.ollama/logs", L("运行日志", "Logs"), .logs)
+      add(home + "/Library/Caches/com.electron.ollama", L("应用缓存", "App cache"), .cache)
+      add(home + "/Library/Caches/Ollama", L("应用缓存", "App cache"), .cache)
+    }
   }
   for name in names where !name.isEmpty && !name.contains("..") && !name.hasPrefix("/") {
     let support = home + "/Library/Application Support/" + name

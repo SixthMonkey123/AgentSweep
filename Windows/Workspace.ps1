@@ -1027,7 +1027,7 @@ function Show-DeepReview {
     $notice.Dock='Top'
     $notice.Height=46
     $notice.Padding=New-Object Windows.Forms.Padding(8,6,8,2)
-    $notice.Text=Get-SweepText '正在复核（网页缓存不限时间，其余按 45 天未用筛选），关闭窗口可停止。' 'Scanning (caches all ages, others 45 days). Close to cancel.'
+    $notice.Text=Get-SweepText '正在复核（网页缓存与历史更新包不限时间，旧日志与过程备份按 7 天，工具输出与本地模型按 45 天未用筛选），关闭窗口可停止。' 'Scanning (caches/updates all ages, logs/backups 7d, tools/models 45d). Close to cancel.'
 
     $rows=New-SweepTable $reviewForm @('Agent',(Get-SweepText '类别' 'Kind'),'MB',(Get-SweepText '路径' 'Path')) @(135,165,90,560) -CheckBoxes
     $bottom=New-Object Windows.Forms.FlowLayoutPanel
@@ -1044,7 +1044,7 @@ function Show-DeepReview {
     $reviewForm.Controls.Add($bottom)
     $reviewForm.Controls.Add($notice)
 
-    $labels=@{offline='离线资源 · 慎选';cache='普通缓存';recovery='快照 · 只读锁定';extension='旧扩展包';tools='工具输出 · 慎选';logs='日志';crash='崩溃记录'}
+    $labels=@{offline='离线资源 · 慎选';cache='普通缓存';recovery='快照 · 只读锁定';extension='旧扩展包';tools='工具输出 · 慎选';logs='日志 (7天+)';updates='历史更新包';backups='过程备份 · 慎选';models='本地模型 · 慎选';crash='崩溃记录'}
     $state=@{job=$null;busy=$false}
     $updateDeepSel = {
         $c=0; $b=0L
@@ -1074,11 +1074,19 @@ function Show-DeepReview {
         if (!$picked.Count) { return }
         $hasOffline = @($picked | Where-Object { $_.kind -eq 'offline' }).Count -gt 0
         $hasTools = @($picked | Where-Object { $_.kind -eq 'tools' }).Count -gt 0
+        $hasModels = @($picked | Where-Object { $_.kind -eq 'models' }).Count -gt 0
+        $hasBackups = @($picked | Where-Object { $_.kind -eq 'backups' }).Count -gt 0
         if ($hasOffline) {
             if ([Windows.Forms.MessageBox]::Show((Get-SweepText '你勾选了网页离线资源（CacheStorage），移走可能影响离线页面或需要重新缓存。确认包含离线资源？' 'You checked offline web data (CacheStorage). Moving it may affect offline pages. Continue?'), (Get-SweepText '离线资源确认' 'Offline data consent'), 'OKCancel', 'Warning') -ne 'OK') { return }
         }
         if ($hasTools) {
             if ([Windows.Forms.MessageBox]::Show((Get-SweepText '你勾选了 Agent 工具输出（tool-results），移走可能导致历史旧会话丢失工具返回详情。确认包含工具输出？' 'You checked Agent tool outputs (tool-results). Older chats may lose tool details. Continue?'), (Get-SweepText '工具输出确认' 'Tool output consent'), 'OKCancel', 'Warning') -ne 'OK') { return }
+        }
+        if ($hasModels) {
+            if ([Windows.Forms.MessageBox]::Show((Get-SweepText '你勾选了长期未用的本地大模型权重（Ollama / HuggingFace / Whisper，可重新下载）。请先退出 Ollama 后确认继续。' 'You checked unused local model weights (re-downloadable). Quit Ollama first. Continue?'), (Get-SweepText '本地模型确认' 'Local model consent'), 'OKCancel', 'Warning') -ne 'OK') { return }
+        }
+        if ($hasBackups) {
+            if ([Windows.Forms.MessageBox]::Show((Get-SweepText '你勾选了过程备份或旧工作树，移走后将无法回退对应历史改稿，但不会影响对话记录或已保存文件。确认继续？' 'You checked undo backups or worktrees. Chat history and saved files remain intact. Continue?'), (Get-SweepText '过程备份确认' 'Backup consent'), 'OKCancel', 'Warning') -ne 'OK') { return }
         }
         $totalBytes = 0L
         foreach ($x in $picked) { $totalBytes += [long]$x.size }
@@ -1147,7 +1155,7 @@ function Show-DeepReview {
                         size  = [long]$item.size
                     }
                     if ([string]$g.kind -eq 'recovery') { $line.ForeColor = [Drawing.Color]::DimGray }
-                    elseif ([string]$g.kind -in @('offline','tools')) { $line.ForeColor = [Drawing.Color]::DarkOrange }
+                    elseif ([string]$g.kind -in @('offline','tools','models','backups')) { $line.ForeColor = [Drawing.Color]::DarkOrange }
                 }
             }
         } finally {$rows.EndUpdate()}

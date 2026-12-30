@@ -1,4 +1,19 @@
-# 青松坞 PineJetty 1.2.2 by TidyDock Lab · 2026-12-30
+# 青松坞 PineJetty 1.2.3 by TidyDock Lab · 2026-12-30
+
+把实测有效的日常缓存、历史更新包、过程备份与长期未用本地大模型清理规则直接内置进「审查清理项」与「深度清理」，继续适用源码可见许可 **`PJ-1.2`**（**仅个人非商用免费**，一切商用、企业内部使用、分发、转售、嵌入与托管须先在[授权申请页](https://www.tidydocklab.com/register/)申请并获取 1 年期离线授权码）：
+
+- **深度清理新增三类可选项（`Engine/src/files/review.rs` & `Sources/DeepReview.swift` & `Windows/Workspace.ps1`）**：
+  - `models`（45 天未用）：`Ollama`（`~/.ollama/models/blobs`）、`HuggingFace / Whisper`（`~/.cache/huggingface/hub`、`~/.cache/whisper`）大体积权重文件，清理前单独弹窗确认并提醒先退出 Ollama；
+  - `updates`（不限时间，目录折叠，退出对应应用后可清）：`Doubao/update`、`Doubao/hot_fix`、`Codex/component_crx_cache`、`@deepseek-aidsh-desktop-updater`、`update_download`；
+  - `backups`（7 天+，目录折叠为单条工作树/备份目录）：`WorkBuddy` `editor-sdk-backup`、`ppt-video-backup`、`workspace/sessions/*/modify_backup_v2` 以及 `Codex/worktrees`（保留 `changes-detail`/`file-history`/`file-tree-manifests` 锁定只读为 `recovery`），清理前单独弹窗确认；目录型快照不跟随符号链接并支持 pnpm 硬链接，避免大工作树触发 5 万项扫描上限。
+- **扩展缓存与日志范围**：`logs` 筛选周期由 45 天缩短为 **7 天**；纳入 `Doubao/Profile *` 浏览器缓存、`Doubao/gecko_cache`、`ClipboardTemp`、`WorkBuddy` `cache`/`tmp`/`editor-sdk-static-cache`/`knowledge-upload-tmp` 与 `Codex` `cache`/`tmp`。
+- **监控分类优化（`Targets.swift` & `FinderActions.swift`）**：将上述纯缓存目录升级为 `.cache` 可审查，补齐 Ollama 专属路径与「深度清理」引导提示（不再把 `~/.ollama/models` 误标为永远不可清的「建议保留」）。所有新增清理均默认不勾选、二次验指纹、写 `restore.json` 安全移入废纸篓/回收站。
+
+Embeds proven cleanup rules directly into regular review and Deep review under **`PJ-1.2`**: adds `models` (45d unused Ollama/HuggingFace/Whisper blobs with separate consent), `updates` (all-age bundled Doubao/Codex/DeepSeek updaters gated on app quit), `backups` (7d+ bundled WorkBuddy `modify_backup_v2`/`editor-sdk-backup`/`ppt-video-backup` & Codex `worktrees` with separate consent and symlink-safe snapshots that prevent hitting the 50,000-item cap), 7-day log retention, expanded pure-cache roots (`.cache`), and Ollama guidance hints. Everything stays manual opt-in (default unchecked) with `restore.json` recovery.
+
+[官网 / Website](https://www.tidydocklab.com/) · [历史授权 / Notices](https://github.com/SixthMonkey123/PineJetty/blob/v1.2.3/NOTICE.md)
+
+# [1.2.2](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.2.2) · 2026-12-30
 
 修复应用改名/移动或来源客户端关闭提醒后漏提示的问题，继续适用源码可见许可 **`PJ-1.2`**（**仅个人非商用免费**，一切商用、企业内部使用、分发、转售、嵌入与托管须先在[授权申请页](https://www.tidydocklab.com/register/)申请并获取 1 年期离线授权码）：
 

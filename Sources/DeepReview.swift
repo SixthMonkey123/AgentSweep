@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 enum DiskSignal {
@@ -28,12 +29,17 @@ struct DeepGroup: Decodable, Identifiable {
   let entries: [DeepItem]
   var id: String { app + "|" + kind + "|" + root }
   var directory: Bool { kind == "offline" || kind == "cache" }
-  var selectable: Bool { directory || ["tools","logs","crash","extension"].contains(kind) }
+  var selectable: Bool {
+    directory || ["tools", "logs", "crash", "extension", "models", "updates", "backups"].contains(kind)
+  }
   var title: String {
     switch kind {
     case "offline": return L("离线网页资源 · 需确认","Offline web data · confirm")
     case "cache": return L("普通浏览器缓存 · 可重建","Browser cache · rebuildable")
-    case "logs": return L("旧日志","Old logs")
+    case "logs": return L("旧日志（7 天+）","Old logs (7d+)")
+    case "updates": return L("历史更新安装包 · 可重建","Old update packages · rebuildable")
+    case "backups": return L("过程备份与工作树 · 需确认","Undo backups & worktrees · confirm")
+    case "models": return L("长期未用本地模型 · 可重下","Unused local models · re-downloadable")
     case "tools": return L("工具输出 · 旧会话可能丢失详情","Tool output · older chats may lose details")
     case "crash": return L("崩溃转储","Crash dumps")
     case "extension": return L("已弃用的扩展安装包","Discarded extension packages")
@@ -72,6 +78,7 @@ struct DeepReport: Decodable {
   static func active(_ app: String, _ ps: String) -> Bool {
     let aliases = ["Antigravity":["Antigravity","Antigravity IDE"], "Gemini":["Gemini","Google Gemini"], "Codex":["ChatGPT","Codex"], "@deepseek-ai/dsh-desktop":["DeepSeek Harness","dsh-desktop"],
                    "DeepSeek Harness":["DeepSeek Harness","dsh-desktop","dsh"], "Doubao":["Doubao","豆包"],
+                   "Ollama":["Ollama","ollama"],
                    "WorkBuddy":["WorkBuddy",".workbuddy"],"WorkBuddy AI":["WorkBuddy AI",".workbuddy-ai"]]
     return (aliases[app] ?? [app]).contains { s in
       let a = s.lowercased()
@@ -80,23 +87,82 @@ struct DeepReport: Decodable {
   }
 
   // Only the in-process sheet can initiate a transfer. No remote, CLI or scheduled removal.
-  func recycle(_ selected: Set<String>, offline: Bool, tools: Bool) throws -> String {
+  private struct BundleSnap: Equatable {
+    let size: Int64
+    let count: Int
+    let hash: Data
+  }
+  /// 校验目录型更新包/备份/工作树的完整快照；不跟随符号链接，允许硬链接。
+  private static func bundleSnapshot(_ path: String, volume: dev_t) -> BundleSnap? {
+    guard safePath(path), let rootSt = metadata(path), (rootSt.st_mode & S_IFMT) == S_IFDIR,
+      rootSt.st_dev == volume, rootSt.st_uid == getuid()
+    else { return nil }
+    var size: Int64 = 0
+    var count = 0
+    var h = SHA256()
+    let uid = getuid()
+    func walk(_ p: String) -> Bool {
+      guard let st = metadata(p), st.st_dev == volume, st.st_uid == uid else { return false }
+      let mode = st.st_mode & S_IFMT
+      let key = "\(p.utf8.count):\(p)"
+      h.update(data: Data(key.utf8))
+      if mode == S_IFLNK {
+        guard let target = try? fm.destinationOfSymbolicLink(atPath: p) else { return false }
+        h.update(data: Data("L|\(target)|\(st.st_mtimespec.tv_sec):\(st.st_mtimespec.tv_nsec)".utf8))
+        count += 1
+        return true
+      }
+      if mode == S_IFDIR {
+        h.update(data: Data("D|\(st.st_mtimespec.tv_sec):\(st.st_mtimespec.tv_nsec)".utf8))
+        guard p.utf8.count <= 3500, p.split(separator: "/").count <= 128,
+          let files = try? fm.contentsOfDirectory(atPath: p)
+        else { return false }
+        for f in files.sorted() {
+          if !walk(p + "/" + f) { return false }
+        }
+        return true
+      }
+      if mode == S_IFREG {
+        h.update(data: Data("F|\(st.st_dev):\(st.st_ino):\(st.st_size):\(st.st_mtimespec.tv_sec):\(st.st_mtimespec.tv_nsec):\(st.st_ctimespec.tv_sec):\(st.st_ctimespec.tv_nsec):\(st.st_nlink)".utf8))
+        size += Int64(st.st_blocks) * 512
+        count += 1
+        return true
+      }
+      return false
+    }
+    guard walk(path), size > 0 else { return nil }
+    return BundleSnap(size: size, count: count, hash: Data(h.finalize()))
+  }
+
+  func recycle(_ selected: Set<String>, offline: Bool, tools: Bool, models: Bool = false, backups: Bool = false) throws -> String {
     let live = try Self.load()
     guard let opened = openPaths() else { throw CocoaError(.fileReadUnknown) }
-    return try transfer(selected, offline: offline, tools: tools, live: live, base: home, opened: opened,
+    return try transfer(selected, offline: offline, tools: tools, models: models, backups: backups, live: live, base: home, opened: opened,
       cutoff: Date().timeIntervalSince1970 - 45*86400, processes: Self.processes) { stage in
         try fm.trashItem(at: stage, resultingItemURL: nil)
       }
   }
-  func transfer(_ selected: Set<String>, offline: Bool, tools: Bool = false, live: Self, base: String, opened: Set<String>,
+  func transfer(_ selected: Set<String>, offline: Bool, tools: Bool = false, models: Bool = false, backups: Bool = false, live: Self, base: String, opened: Set<String>,
                 cutoff: Double, processes: () throws -> String, recycle: (URL) throws -> Void) throws -> String {
     let stage = url(base).appendingPathComponent("AgentSweep-Review-" + UUID().uuidString)
     var moved = [(String, String)](), total: Int64 = 0
     var started = false
     let index = Dictionary(grouping: live.groups, by: \.id)
     let volume = metadata(base)?.st_dev
+    let nowTs = Date().timeIntervalSince1970
     do {
-      for g in groups where g.selectable && (g.kind != "offline" || offline) && (g.kind != "tools" || tools) {
+      for g in groups where g.selectable
+        && (g.kind != "offline" || offline)
+        && (g.kind != "tools" || tools)
+        && (g.kind != "models" || models)
+        && (g.kind != "backups" || backups)
+      {
+        let groupCutoff: Double = {
+          if cutoff <= 0 || cutoff > nowTs { return cutoff }
+          if g.kind == "updates" { return nowTs + 3600 }
+          if ["logs", "backups"].contains(g.kind) { return max(cutoff, nowTs - 7 * 86400) }
+          return cutoff
+        }()
         guard let fresh = index[g.id]?.first, g.root.hasPrefix(base + "/"), safePath(g.root),
           g.entries.contains(where: { selected.contains($0.path) }) else { continue }
         let byPath = Dictionary(grouping: fresh.entries, by: \.path)
@@ -106,23 +172,34 @@ struct DeepReport: Decodable {
           guard let current = byPath[p]?.first, item.matches(current), p.hasPrefix(g.root + "/"),
             safePath(p), !opened.contains(p), let st = metadata(p), st.st_uid == getuid(), st.st_dev == volume
           else { continue }
+          let isDirItem = (st.st_mode & S_IFMT) == S_IFDIR
           var cacheMark: Mark?
+          var bundleSnap: BundleSnap?
           if g.directory {
-            guard !opened.contains(where: { $0.hasPrefix(p + "/") }), st.st_mode & S_IFMT == S_IFDIR,
+            guard !opened.contains(where: { $0.hasPrefix(p + "/") }), isDirItem,
               let m = measure(p,.cache), m.safe, m.size == item.size, m.count == item.count else { continue }
             cacheMark = m
+          } else if isDirItem {
+            guard ["updates", "backups"].contains(g.kind),
+              !opened.contains(where: { $0.hasPrefix(p + "/") }),
+              let snap = Self.bundleSnapshot(p, volume: st.st_dev),
+              snap.size == item.size, snap.count == item.count,
+              g.kind != "backups" || spotlightLastUsed(p) < groupCutoff
+            else { continue }
+            bundleSnap = snap
           } else {
-            guard item.unchangedFile(st,cutoff: cutoff) else { continue }
+            guard item.unchangedFile(st, cutoff: groupCutoff) else { continue }
           }
-          if g.directory || Date() >= checkAfter {
+          if g.directory || isDirItem || Date() >= checkAfter {
             if Self.active(g.app, try processes()) { break }
             checkAfter = Date().addingTimeInterval(0.5)
           }
           // The app check can itself take time. Recheck the complete cache tree,
           // including same-size changes, immediately before staging.
           if let cacheMark, measure(p,.cache) != cacheMark { continue }
-          if !g.directory {
-            guard let final = metadata(p), item.unchangedFile(final,cutoff:cutoff) else { continue }
+          if let bundleSnap, Self.bundleSnapshot(p, volume: st.st_dev) != bundleSnap { continue }
+          if !g.directory && !isDirItem {
+            guard let final = metadata(p), item.unchangedFile(final, cutoff: groupCutoff) else { continue }
           }
           if !started {
             try fm.createDirectory(at: stage, withIntermediateDirectories: false)
@@ -171,6 +248,8 @@ struct DeepReviewSheet: View {
     let groups = snapshot?.groups.filter { g in g.entries.contains { chosen.contains($0.path) } } ?? []
     let offline = groups.contains { $0.kind == "offline" }
     let tools = groups.contains { $0.kind == "tools" }
+    let models = groups.contains { $0.kind == "models" }
+    let backups = groups.contains { $0.kind == "backups" }
     if moving {
       guard !chosen.isEmpty, snapshot != nil else { return }
       if offline && ask(L("确认移走离线网页资源？","Remove offline web data?"),
@@ -179,6 +258,14 @@ struct DeepReviewSheet: View {
       if tools && ask(L("确认移走工具输出？","Move tool results?"),
         L("超过 45 天也可能仍有用。旧会话引用的详细结果可能无法再次打开。需要回看时，请保留这些文件。",
           "Older chats may still link to these results. Keep them if you need to reopen details."),
+        [L("取消","Cancel"), L("继续","Continue")]) != 1 { return }
+      if models && ask(L("确认移走长期未用的本地模型？","Move unused local models?"),
+        L("包含 Ollama / HuggingFace / Whisper 离线权重文件（可随时通过 ollama pull 等重新下载）。请先从菜单栏彻底退出 Ollama！",
+          "Includes Ollama / HuggingFace / Whisper model blobs (re-downloadable anytime). Quit Ollama from the menu bar first."),
+        [L("取消","Cancel"), L("继续","Continue")]) != 1 { return }
+      if backups && ask(L("确认移走过程备份或工作树？","Move undo backups or worktrees?"),
+        L("移走 modify_backup_v2 / editor-sdk-backup / 旧 worktrees 后将无法回退对应历史改稿，但不会影响历史对话、长期记忆（MEMORY.md）或已保存的正式文件。",
+          "Undo history or worktrees will move to Trash. Chat history, MEMORY.md, and saved files remain intact."),
         [L("取消","Cancel"), L("继续","Continue")]) != 1 { return }
       let names = Set(groups.map(\.app)).sorted().joined(separator:", ")
       guard ask(L("移入废纸篓 \(chosen.count) 项？","Move \(chosen.count) items to Trash?"),
@@ -191,7 +278,7 @@ struct DeepReviewSheet: View {
     DispatchQueue.global(qos:.utility).async {
       var note = ""
       if moving, let snapshot {
-        do { note = try snapshot.recycle(chosen,offline:offline,tools:tools) }
+        do { note = try snapshot.recycle(chosen,offline:offline,tools:tools,models:models,backups:backups) }
         catch { note = L("无法复核，未执行清理。","Recheck failed. No cleanup performed.") }
       }
       let next = try? DeepReport.load()
@@ -255,8 +342,8 @@ struct DeepReviewSheet: View {
         if working { ProgressView().controlSize(.small) }
         Button(L("重新扫描","Rescan")) { run(false) }
       }
-      Text(L("工具输出、日志、崩溃记录和快照按 45 天未用筛选。网页缓存不限时间。点击分组展开明细，确认前请退出对应应用。",
-             "Tool output, logs, dumps and snapshots use 45 days of inactivity. Web caches have no age limit. Expand to inspect. Quit the apps first."))
+      Text(L("网页缓存与历史更新包不限时间，旧日志与过程备份/工作树按 7 天筛选，工具输出、本地模型和崩溃记录按 45 天未用筛选。点击分组展开明细，确认前请退出对应应用。",
+             "Web caches & updates: all ages. Logs & backups/worktrees: 7d. Tool output, local models & crash dumps: 45d. Quit apps first."))
         .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
       Divider()
       ScrollView {

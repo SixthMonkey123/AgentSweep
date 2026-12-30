@@ -61,6 +61,16 @@ struct DeletionAdvice {
 
   static func forRoot(_ root: Root) -> DeletionAdvice {
     let last = url(root.path).lastPathComponent
+    if root.path.hasSuffix("/.ollama/models") || root.path.contains("/.ollama/models/") {
+      return DeletionAdvice(tier: .caution, reason: L(
+        "本地大模型权重（可随时重新下载）；停用 Ollama 后请先从菜单栏退出 Ollama，再点「深度清理」安全移入废纸篓",
+        "Local model weights (re-downloadable). Quit Ollama from the menu bar, then recycle via Deep review."))
+    }
+    if root.path.hasSuffix("/.ollama") {
+      return DeletionAdvice(tier: .caution, reason: L(
+        "含本地大模型权重（~/.ollama/models），停用 Ollama 后请在「深度清理」中勾选清理（勿整目录删配置）",
+        "Contains local model weights (~/.ollama/models). Remove blobs via Deep review after quitting Ollama."))
+    }
     if root.browserCache {
       if last == "CacheStorage" {
         return DeletionAdvice(tier: .caution, reason: L(

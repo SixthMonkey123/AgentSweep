@@ -197,6 +197,109 @@ fn cache_entry(p: &Path) -> Option<Entry> {
     entry.stamp = format!("{:x}", digest.finalize());
     (entry.size > 0).then_some(entry)
 }
+/// 汇总目录型更新包/备份/工作树为单个条目；不跟随符号链接，允许硬链接（如 pnpm node_modules）。
+fn bundle_dir_entry(p: &Path) -> Option<Entry> {
+    if !safe_dir(p) {
+        return None;
+    }
+    let root_name = p.file_name()?.to_str()?.to_lowercase();
+    if matches!(
+        root_name.as_str(),
+        "auth" | "sessions" | "memory" | "projects" | ".git"
+    ) {
+        return None;
+    }
+    #[cfg(unix)]
+    let root_uid = {
+        use std::os::unix::fs::MetadataExt;
+        fs::symlink_metadata(p).ok()?.uid()
+    };
+    let mut digest = Sha256::new();
+    let mut entry = Entry {
+        path: p.to_owned(),
+        stamp: String::new(),
+        size: 0,
+        count: 0,
+        latest: 0,
+    };
+    let ts = |t: io::Result<SystemTime>| t.ok()?.duration_since(UNIX_EPOCH).ok();
+    for child in WalkDir::new(p)
+        .follow_root_links(false)
+        .sort_by_file_name()
+        .same_file_system(true)
+    {
+        let child = child.ok()?;
+        let path = child.path();
+        let m = fs::symlink_metadata(path).ok()?;
+        let key = path.to_str()?;
+        digest.update((key.len() as u64).to_le_bytes());
+        digest.update(key.as_bytes());
+        let modified = ts(m.modified())?;
+        if m.file_type().is_symlink() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if m.uid() != root_uid {
+                    return None;
+                }
+            }
+            let target = fs::read_link(path).ok()?;
+            digest.update(b"L");
+            digest.update(target.to_string_lossy().as_bytes());
+            digest.update(modified.as_nanos().to_le_bytes());
+            entry.latest = entry.latest.max(modified.as_secs());
+            entry.count += 1;
+            continue;
+        }
+        if !allowed(&m) {
+            return None;
+        }
+        if m.is_dir() {
+            digest.update(b"D");
+            digest.update(modified.as_nanos().to_le_bytes());
+            continue;
+        }
+        if !m.is_file() {
+            return None;
+        }
+        let latest = modified
+            .max(ts(m.accessed()).unwrap_or(modified))
+            .max(ts(m.created()).unwrap_or(modified))
+            .as_secs();
+        digest.update(b"F");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let f_stamp = format!(
+                "{}:{}:{}:{}:{}:{}:{}",
+                m.dev(),
+                m.ino(),
+                m.len(),
+                modified.as_nanos(),
+                m.ctime(),
+                m.ctime_nsec(),
+                m.nlink()
+            );
+            digest.update(f_stamp.as_bytes());
+            entry.size += m.blocks() * 512;
+        }
+        #[cfg(not(unix))]
+        {
+            let f_stamp = format!(
+                "{}:{}:{}",
+                m.len(),
+                modified.as_nanos(),
+                ts(m.created()).unwrap_or(modified).as_nanos()
+            );
+            digest.update(f_stamp.as_bytes());
+            entry.size += m.len();
+        }
+        entry.latest = entry.latest.max(latest);
+        entry.count += 1;
+    }
+    entry.stamp = format!("{:x}", digest.finalize());
+    (entry.size > 0).then_some(entry)
+}
 impl Review<'_> {
     fn add(&mut self, app: &str, kind: &str, root: &Path, item: Entry) {
         if self.n >= MAX_ITEMS {
@@ -215,7 +318,112 @@ impl Review<'_> {
             .push(item);
         self.n += 1;
     }
+    /// 检查目标目录及其父/子路径是否命中近期活跃记录，避免误收正在使用的工作树或更新包。
+    fn is_recent_tree(&self, root: &Path, p: &Path) -> bool {
+        p.ancestors()
+            .take_while(|x| x.starts_with(root) && *x != root)
+            .any(|x| self.recent.contains(x))
+            || self.recent.iter().any(|r| r == p || r.starts_with(p))
+    }
+    fn bundle_dir(
+        &mut self,
+        app: &str,
+        root: &Path,
+        dir: PathBuf,
+        kind: &str,
+        cutoff: u64,
+        ignore_age: bool,
+    ) {
+        if self.cutoff == 0 || !safe_dir(&dir) || self.is_recent_tree(root, &dir) {
+            return;
+        }
+        if let Some(item) = bundle_dir_entry(&dir) {
+            if ignore_age || item.latest < cutoff {
+                self.add(app, kind, root, item);
+            }
+        } else {
+            self.skipped += 1;
+        }
+    }
+    fn bundle_children(
+        &mut self,
+        app: &str,
+        root: PathBuf,
+        kind: &str,
+        cutoff: u64,
+        ignore_age: bool,
+    ) {
+        if self.cutoff == 0 || !safe_dir(&root) {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(&root) else {
+            self.skipped += 1;
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            if name.starts_with('.') || self.is_recent_tree(&root, &p) {
+                continue;
+            }
+            let Ok(m) = fs::symlink_metadata(&p) else {
+                self.skipped += 1;
+                continue;
+            };
+            if m.file_type().is_symlink() || !allowed(&m) {
+                self.skipped += 1;
+                continue;
+            }
+            if m.is_dir() {
+                if let Some(item) = bundle_dir_entry(&p) {
+                    if ignore_age || item.latest < cutoff {
+                        self.add(app, kind, &root, item);
+                    }
+                } else {
+                    self.skipped += 1;
+                }
+            } else if m.is_file() {
+                if [
+                    "credential",
+                    "secret",
+                    "token",
+                    "login",
+                    "password",
+                    "auth.",
+                    "cookie",
+                    "keychain",
+                    ".env",
+                ]
+                .iter()
+                .any(|k| name.contains(k))
+                {
+                    continue;
+                }
+                if let Some((size, latest, stamp)) = meta(&p, &m) {
+                    if size > 0 && (ignore_age || latest < cutoff) {
+                        self.add(
+                            app,
+                            kind,
+                            &root,
+                            Entry {
+                                path: p,
+                                size,
+                                count: 1,
+                                stamp,
+                                latest,
+                            },
+                        );
+                    }
+                } else {
+                    self.skipped += 1;
+                }
+            }
+        }
+    }
     fn history(&mut self, app: &str, root: PathBuf, kind: &str) {
+        self.history_with_cutoff(app, root, kind, self.cutoff);
+    }
+    fn history_with_cutoff(&mut self, app: &str, root: PathBuf, kind: &str, cutoff: u64) {
         if !safe_dir(&root) {
             return;
         }
@@ -254,10 +462,10 @@ impl Review<'_> {
                         | ".git"
                         | "auth"
                         | "sessions"
-                        | "blobs"
                         | "memory"
                         | "audit-log"
-                ) || name.ends_with(".leveldb")
+                ) || (kind != "models" && name == "blobs")
+                    || name.ends_with(".leveldb")
                 {
                     it.skip_current_dir()
                 }
@@ -281,6 +489,9 @@ impl Review<'_> {
                 "extension" => {
                     entry.depth() == 1 && !name.starts_with('.') && name.ends_with(".vsix")
                 }
+                "models" => m.is_file() && m.len() >= 1_000_000,
+                "updates" => m.is_file() && m.len() > 0,
+                "backups" => m.is_file() && m.len() > 0,
                 // Recovery data may be the only copy. Always informational.
                 "recovery" => true,
                 _ => false,
@@ -317,7 +528,7 @@ impl Review<'_> {
                 self.skipped += 1;
                 continue;
             };
-            if latest < self.cutoff && size > 0 {
+            if latest < cutoff && size > 0 {
                 self.add(
                     app,
                     kind,
@@ -399,21 +610,50 @@ fn list(h: &Path, cutoff: u64, recent: &HashSet<PathBuf>) -> V {
         limited: false,
         n: 0,
     };
+    let current = now();
+    let short_cutoff = if cutoff == 0 || cutoff > current {
+        cutoff
+    } else {
+        current.saturating_sub(7 * DAY).max(cutoff)
+    };
     for (app, folder) in [
         ("WorkBuddy", ".workbuddy"),
         ("WorkBuddy AI", ".workbuddy-ai"),
     ] {
         let base = h.join(folder);
         review.browser(app, base.join("app/session"));
-        review.history(app, base.join("projects"), "tools");
-        review.history(app, base.join("logs"), "logs");
-        review.history(app, base.join("app/Crashpad/completed"), "crash");
-        for key in [
-            "editor-sdk-backup",
-            "changes-detail",
-            "file-history",
-            "file-tree-manifests",
+        for cache_dir in [
+            "cache",
+            "editor-sdk-static-cache",
+            "knowledge-upload-tmp",
+            "tmp",
         ] {
+            let p = base.join(cache_dir);
+            if safe_dir(&p) {
+                if let Some(item) = cache_entry(&p) {
+                    review.add(app, "cache", &base, item);
+                }
+            }
+        }
+        review.history(app, base.join("projects"), "tools");
+        review.history_with_cutoff(app, base.join("logs"), "logs", short_cutoff);
+        review.bundle_children(app, base.join("update_download"), "updates", short_cutoff, true);
+        review.history(app, base.join("app/Crashpad/completed"), "crash");
+        for bdir in ["editor-sdk-backup", "ppt-video-backup"] {
+            review.bundle_dir(app, &base, base.join(bdir), "backups", short_cutoff, false);
+        }
+        let ws_sessions = base.join("workspace/sessions");
+        if safe_dir(&ws_sessions) {
+            if let Ok(entries) = fs::read_dir(&ws_sessions) {
+                for e in entries.flatten() {
+                    let mb = e.path().join("modify_backup_v2");
+                    if safe_dir(&mb) {
+                        review.bundle_dir(app, &ws_sessions, mb, "backups", short_cutoff, false);
+                    }
+                }
+            }
+        }
+        for key in ["changes-detail", "file-history", "file-tree-manifests"] {
             review.history(app, base.join(key), "recovery");
         }
     }
@@ -446,15 +686,77 @@ fn list(h: &Path, cutoff: u64, recent: &HashSet<PathBuf>) -> V {
             let root = h.join(base).join(app);
             review.browser(app, root.clone());
             review.browser(app, root.join("Default"));
-            review.history(app, root.join("logs"), "logs");
+            review.history_with_cutoff(app, root.join("logs"), "logs", short_cutoff);
             review.history(app, root.join("Crashpad/completed"), "crash");
             review.history(app, root.join("CachedExtensionVSIXs/.trash"), "extension");
             if app == "Doubao" {
-                review.history(app, root.join("sdk_storage/log"), "logs");
+                review.history_with_cutoff(
+                    app,
+                    root.join("sdk_storage/log"),
+                    "logs",
+                    short_cutoff,
+                );
+                review.bundle_children(app, root.join("update"), "updates", short_cutoff, true);
+                review.bundle_children(app, root.join("hot_fix"), "updates", short_cutoff, true);
+                for leaf in ["gecko_cache", "ClipboardTemp"] {
+                    let p = root.join(leaf);
+                    if safe_dir(&p) {
+                        if let Some(item) = cache_entry(&p) {
+                            review.add(app, "cache", &root, item);
+                        }
+                    }
+                }
+                if safe_dir(&root) {
+                    if let Ok(entries) = fs::read_dir(&root) {
+                        for e in entries.flatten() {
+                            let name = e.file_name().to_string_lossy().to_string();
+                            if name.starts_with("Profile ") && safe_dir(&e.path()) {
+                                review.browser(app, e.path());
+                            }
+                        }
+                    }
+                }
+            }
+            if app == "Codex" {
+                review.bundle_children(
+                    app,
+                    root.join("component_crx_cache"),
+                    "updates",
+                    short_cutoff,
+                    true,
+                );
             }
         }
         if !cfg!(windows) {
-            review.history(app, h.join("Library/Logs").join(app), "logs");
+            review.history_with_cutoff(
+                app,
+                h.join("Library/Logs").join(app),
+                "logs",
+                short_cutoff,
+            );
+        }
+    }
+    for (app, s) in [
+        ("Ollama", ".ollama/models/blobs"),
+        ("HuggingFace / Whisper", ".cache/huggingface/hub"),
+        ("Whisper", ".cache/whisper"),
+    ] {
+        review.history(app, h.join(s), "models");
+    }
+    review.bundle_children(
+        "DeepSeek Harness",
+        h.join("Library/Caches/@deepseek-aidsh-desktop-updater"),
+        "updates",
+        short_cutoff,
+        true,
+    );
+    review.bundle_children("Codex", h.join(".codex/worktrees"), "backups", short_cutoff, false);
+    for leaf in ["cache", "tmp"] {
+        let p = h.join(".codex").join(leaf);
+        if safe_dir(&p) {
+            if let Some(item) = cache_entry(&p) {
+                review.add("Codex", "cache", &h.join(".codex"), item);
+            }
         }
     }
     for (app, s) in [
@@ -468,7 +770,7 @@ fn list(h: &Path, cutoff: u64, recent: &HashSet<PathBuf>) -> V {
         ("Gemini", "Library/Caches/com.google.GeminiMacOS/Logs"),
         ("Codex", "Library/Logs/com.openai.codex"),
     ] {
-        review.history(app, h.join(s), "logs");
+        review.history_with_cutoff(app, h.join(s), "logs", short_cutoff);
     }
     json!({"groups":review.groups.into_values().collect::<Vec<_>>(),"skipped":review.skipped,"limited":review.limited})
 }
@@ -553,5 +855,79 @@ mod tests {
         assert_eq!(all[2]["entries"].as_array().unwrap().len(), 1);
         assert_eq!(fs::read(tool).unwrap(), b"demo");
         fs::remove_dir_all(h).unwrap()
+    }
+
+    #[test]
+    fn review_models_updates_and_backups() {
+        let h = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "sweep-mub-{}-{}",
+            std::process::id(),
+            now()
+        ));
+        fs::create_dir(&h).unwrap();
+        let model = h.join(".ollama/models/blobs/sha256-demo");
+        fs::create_dir_all(model.parent().unwrap()).unwrap();
+        fs::write(&model, vec![7u8; 1_100_000]).unwrap();
+        let upd_dir = h.join("Library/Application Support/Doubao/update/pkg");
+        fs::create_dir_all(&upd_dir).unwrap();
+        let upd = upd_dir.join("a.bin");
+        fs::write(&upd, b"pkg").unwrap();
+        std::os::unix::fs::symlink(&upd, upd_dir.join("link.bin")).unwrap();
+        let mb = h.join(".workbuddy/workspace/sessions/s1/modify_backup_v2/snap.bak");
+        fs::create_dir_all(mb.parent().unwrap()).unwrap();
+        fs::write(&mb, b"snap").unwrap();
+        let wt_dir = h.join(".codex/worktrees/old");
+        fs::create_dir_all(&wt_dir).unwrap();
+        let wt = wt_dir.join("file.txt");
+        fs::write(&wt, b"wt").unwrap();
+        std::os::unix::fs::symlink(&wt, wt_dir.join("link.txt")).unwrap();
+
+        let zero = list(&h, 0, &HashSet::new());
+        let zero_kinds: HashSet<&str> = zero["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|g| g["kind"].as_str())
+            .collect();
+        assert!(!zero_kinds.contains("models"));
+        assert!(!zero_kinds.contains("updates"));
+        assert!(!zero_kinds.contains("backups"));
+
+        let res = list(&h, now() + 100, &HashSet::from([upd.clone()]));
+        assert_eq!(res["limited"], false);
+        let groups = res["groups"].as_array().unwrap();
+        let kinds: HashSet<&str> = groups
+            .iter()
+            .filter_map(|g| g["kind"].as_str())
+            .collect();
+        assert!(kinds.contains("models"), "expected models group");
+        assert!(kinds.contains("backups"), "expected backups group");
+        assert!(!kinds.contains("updates"), "recent trace must protect upd");
+
+        let res_all = list(&h, now() + 100, &HashSet::new());
+        assert_eq!(res_all["limited"], false);
+        let all_groups = res_all["groups"].as_array().unwrap();
+        let upd_group = all_groups
+            .iter()
+            .find(|g| g["kind"] == "updates")
+            .expect("expected updates group");
+        assert_eq!(upd_group["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(upd_group["entries"][0]["path"], upd_dir.to_str().unwrap());
+        let codex_bk = all_groups
+            .iter()
+            .find(|g| g["kind"] == "backups" && g["app"] == "Codex")
+            .expect("expected codex backups group");
+        assert_eq!(codex_bk["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(codex_bk["entries"][0]["path"], wt_dir.to_str().unwrap());
+        let wb_bk = all_groups
+            .iter()
+            .find(|g| g["kind"] == "backups" && g["app"] == "WorkBuddy")
+            .expect("expected workbuddy backups group");
+        assert_eq!(wb_bk["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            wb_bk["entries"][0]["path"],
+            mb.parent().unwrap().to_str().unwrap()
+        );
+        fs::remove_dir_all(h).unwrap();
     }
 }
