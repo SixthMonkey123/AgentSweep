@@ -18,6 +18,8 @@ cp Resources/Info.plist "$product/Contents/"
 cp LICENSE Resources/RustNotices.txt Resources/LICENSES.txt Resources/{en,zh}.txt "$product/Contents/Resources/"
 cp Resources/CodexReview.json docs/WORKSPACE.md PRIVACY.md NOTICE.md "$product/Contents/Resources/"
 cp Rules/*.json "$product/Contents/Resources/Rules/"
+cp Runtime/libpinejetty_license.dylib "$product/Contents/MacOS/"
+cp Runtime/LicenseNotices.txt "$product/Contents/Resources/"
 codesign --force --sign - "$product"
 codesign --verify --strict --deep "$product"
 if [[ -e dist/PineJetty.app ]]; then

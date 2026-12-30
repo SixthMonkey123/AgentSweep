@@ -17,8 +17,12 @@ if (!$owned) {
 try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
+try { . (Join-Path $PSScriptRoot 'MonitorRuntime.ps1') } catch {
+    [void][Windows.Forms.MessageBox]::Show((Get-SweepText '无法加载监控组件，请重新安装完整软件包。' 'Cannot load monitor module. Reinstall the full package.'),'PineJetty')
+    exit 1
+}
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.2.6'
+$sweepVersion = '1.3.0'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
@@ -63,6 +67,10 @@ $trendPanel.Controls.Add($trendLabel)
 $form.Controls.Add($list)
 $form.Controls.Add($trendPanel)
 $form.Controls.Add($bar)
+$quotaLabel = New-Object Windows.Forms.Label
+$quotaLabel.AutoSize = $true
+$quotaLabel.Padding = New-Object Windows.Forms.Padding(4,7,4,0)
+$bar.Controls.Add($quotaLabel)
 $custom = [Collections.Generic.List[string]]::new()
 $roots = [Collections.Generic.List[object]]::new()
 $script:historySamples = @(Load-SweepHistory)
@@ -187,6 +195,7 @@ function Update-MonitorRows([switch]$Editing) {
         $entry.Tag = $r.Path
         [void]$entry.SubItems.Add('×')
     }
+    Update-PineSchedule
     if (!$list.Items.Count) { Set-MonitorEditing $false }
     $script:usedByAgent = @{}
     if (!$roots.Count) { $trendLabel.Text = Get-SweepText '暂无监控项' 'No monitors' }
@@ -327,6 +336,7 @@ function Show-CacheReview {
         $selLabel.Text = (Get-SweepText '已勾选 {0} 项 · 约 {1:N1} MB' 'Checked {0} · ~{1:N1} MB') -f $cnt, ($sum / 1e6)
     }
     foreach ($r in $roots) {
+        if (!$script:allowed[$r.Path]) { continue }
         $bytes = if ($script:folderBytes -and $script:folderBytes.ContainsKey($r.Path)) { [long]$script:folderBytes[$r.Path] } else { 0L }
         $running = Test-SweepRunningProcess $r.Agent
         $item = $lv.Items.Add($r.Agent)
@@ -414,8 +424,13 @@ Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
     $dialog.ShowNewFolderButton = $false
     if ($dialog.ShowDialog() -eq 'OK') {
-        if ($custom -notcontains $dialog.SelectedPath) { $custom.Add($dialog.SelectedPath) }
-        Show-SweepFolders
+        if ($custom -notcontains $dialog.SelectedPath -and $roots.Path -notcontains $dialog.SelectedPath) {
+            $target = Get-PineTarget ([pscustomobject]@{Agent=(Get-SweepText '自选目录' 'Custom');Path=$dialog.SelectedPath})
+            if (Confirm-PineAddition $target) {
+                $custom.Add($dialog.SelectedPath)
+                Show-SweepFolders
+            }
+        }
     }
     $dialog.Dispose()
 }
@@ -458,6 +473,7 @@ Add-SweepButton (Get-SweepText '恢复监控' 'Restore monitoring') {
         $option.Tag = $group
         $option.Add_Click({
             $restore = $this.Tag
+            if (!(Confirm-PineAddition @{id=$restore;folder=$false;extra=@()})) { return }
             Set-StoppedAgents @($script:stoppedAgents | Where-Object { $_ -ne $restore })
         })
     }
@@ -471,6 +487,11 @@ $timer.Interval = 40
 $timer.Add_Tick({
     if ($script:editingMonitors -or $script:index -ge $list.Items.Count) { return }
     $row = $list.Items[$script:index]
+    if (!$script:allowed[$row.Tag]) {
+        $script:index++
+        if ($script:index -ge $list.Items.Count) { Update-UsageSignals }
+        return
+    }
     if ($null -eq $script:pending) {
         $script:pending = [Collections.Generic.Stack[string]]::new()
         $script:pending.Push($row.Tag)

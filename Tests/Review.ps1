@@ -150,6 +150,21 @@ if ((Get-MonitorGroup '.workbuddy') -ne 'WorkBuddy' -or
     (Get-MonitorGroup '.codex') -ne 'Codex' -or
     (Get-MonitorGroup 'WorkBuddy PPT') -eq 'WorkBuddy') { throw 'Monitor groups' }
 function Show-SweepFolders {}
+. (Join-Path (Resolve-Path 'Windows').Path 'MonitorRuntime.ps1')
+$items = @(1..11 | ForEach-Object { @{id="app-$_";extra=@()} })
+$plan = Invoke-PinePlan -Token personal -Items $items
+if ($plan.used -ne 10 -or $plan.complete -or $plan.paused[0] -ne 'app-11') { throw 'Monitor admission' }
+if ((Invoke-PinePlan -Token broken -Items $items).active.Count) { throw 'Invalid license' }
+function Get-SweepText($a,$b) { return $b }
+$pineFile = [IO.Path]::GetTempFileName()
+try {
+    [IO.File]::WriteAllText($pineFile,'personal')
+    $roots = @([pscustomobject]@{Agent='Codex'},[pscustomobject]@{Agent='.codex'},
+        [pscustomobject]@{Agent='Custom';Path='C:\folder'})
+    if ((Get-PineSchedule).used -ne 2) { throw 'Group and folder selection' }
+} finally { [IO.File]::Delete($pineFile) }
+# The edit test uses strings in place of WinForms rows.
+function Update-PineSchedule {}
 $script:monitorFile = [IO.Path]::GetTempFileName()
 try {
     $beginRows = $viewer.IndexOf('function Update-MonitorRows')

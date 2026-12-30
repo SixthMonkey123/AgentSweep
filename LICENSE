@@ -1,11 +1,13 @@
 青松坞 PineJetty 软件使用许可
 PineJetty Software License 1.2 · PJ-1.2
-适用版本 PineJetty 1.2.x　|　品牌 TidyDock Lab
+适用版本 PineJetty 1.2.x、1.3.x　|　品牌 TidyDock Lab
 许可方为 TidyDock Lab（发布账号 SixthMonkey123），许可范围限于许可方有权授权的部分。
 官方入口 https://www.tidydocklab.com/register/
 
 1. 范围与接受
 本许可适用于本发行版中许可方有权依本条款授权的程序、源代码、二进制安装包及文档。公开提供源代码供查阅与核验，不代表采用 OSI 标准开源许可（本许可为源码可见许可 / Source-Available）。使用前请阅读本许可并如实选择用途；不同意时请取消并停止使用本软件。法律另有强制规定或已有独立书面许可的，从其规定或许可。你代表单位或组织申请授权时须获得该主体合法授权。
+
+自 1.3.0 起，仅授权与监控注册调度模块以闭源二进制形式提供，其余客户端源码继续公开可查。组件第三方声明见 LicenseNotices.txt。个人非商用免费版同时监控上限为 10 项，持有效付费授权可无限监控。本条不改变商业使用、分发及历史版本授权规则。
 
 2. 个人非商用（免费）
 仅限自然人为个人学习、实验和非经营性个人事务，在自有或获准使用的设备上免费安装、运行、备份和私下修改本软件。个人非商用无需授权码。严禁以个人名义代企业、团队、工作室或经营性项目规避商业授权。
@@ -26,4 +28,6 @@ PineJetty Software License 1.2 · PJ-1.2
 请先备份重要资料并审慎确认清理操作。在适用法律允许的范围内，软件按现状提供，不保证适合特定用途。发生未获授权的商业使用、分发、转售、嵌入或托管行为时，侵权或违约方须立即停止使用并联系许可方补办授权或赔偿损失，许可方保留依中华人民共和国法律追究全部法律责任的权利。依法不可排除的权利及责任不受影响。争议可先协商，协商未果可依法向有管辖权的法院起诉。
 
 English summary — the Chinese terms above govern.
-Source-Available License (NOT an OSI-approved open-source license). Natural persons may install, run, back up, and privately modify PineJetty 1.2.x free of charge strictly for personal noncommercial learning, experimentation, and non-business affairs. Using a personal pretext on behalf of a company, team, or paid project is prohibited. ALL commercial use — including company-internal work, R&D, employment, business operations, freelance/paid projects, paid courses, and paid client deliverables — requires prior approval, payment, and an official signed 1-year PJ-1.2 license code from TidyDock Lab (https://www.tidydocklab.com/register/). Renewal is required after expiry. License codes are non-exclusive and non-transferable. ANY free or paid redistribution, resale, bundling, OEM/product embedding, or hosted/SaaS offering to third parties is strictly prohibited without a separate prior written paid agreement. Prior version grants remain intact (v0.5.0 and earlier: MIT; v1.0.0: AGPL-3.0-only; v1.1.0: PJ-1.1-r2). Provided as is, subject to mandatory law.
+Source-Available License (NOT an OSI-approved open-source license). Natural persons may install, run, back up, and privately modify PineJetty 1.2.x and 1.3.x free of charge strictly for personal noncommercial learning, experimentation, and non-business affairs. Using a personal pretext on behalf of a company, team, or paid project is prohibited. ALL commercial use — including company-internal work, R&D, employment, business operations, freelance/paid projects, paid courses, and paid client deliverables — requires prior approval, payment, and an official signed 1-year PJ-1.2 license code from TidyDock Lab (https://www.tidydocklab.com/register/). Renewal is required after expiry. License codes are non-exclusive and non-transferable. ANY free or paid redistribution, resale, bundling, OEM/product embedding, or hosted/SaaS offering to third parties is strictly prohibited without a separate prior written paid agreement. Prior version grants remain intact (v0.5.0 and earlier: MIT; v1.0.0: AGPL-3.0-only; v1.1.0: PJ-1.1-r2). Provided as is, subject to mandatory law.
+
+Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.

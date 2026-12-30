@@ -1,37 +1,14 @@
 ﻿# SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 $pineFile=Join-Path $env:LOCALAPPDATA 'PineJetty\PJ-1.2.txt'
-$pineScopes=@('internal','freelance','service','distribution','integration','hosting')
 function Test-PineToken([string]$token) {
-    $invalid=[pscustomobject]@{State='invalid';Ref='';Expires='';Summary=''}
-    if (!$token -or $token.Length -gt 1024) {return $invalid}
-    $p=$token.Split('|')
-    if ($p.Count -ne 6 -or $p[0] -cne 'PJ-1.2' -or $p[1] -cnotmatch '^PJ12-[0-9A-F]{20}$') {return $invalid}
-    if ($p[2] -cnotmatch '^\d{4}-\d{2}-\d{2}$' -or $p[3] -cnotmatch '^\d{4}-\d{2}-\d{2}$') {return $invalid}
-    $issued=[DateTime]::MinValue
-    $expires=[DateTime]::MinValue
-    $inv=[Globalization.CultureInfo]::InvariantCulture
-    if (![DateTime]::TryParseExact($p[2],'yyyy-MM-dd',$inv,[Globalization.DateTimeStyles]::None,[ref]$issued)) {return $invalid}
-    if (![DateTime]::TryParseExact($p[3],'yyyy-MM-dd',$inv,[Globalization.DateTimeStyles]::None,[ref]$expires)) {return $invalid}
-    if ($issued -gt $expires) {return $invalid}
-    $scopes=$p[4].Split(',')
-    if ($scopes.Count -lt 1 -or $scopes.Count -gt 6) {return $invalid}
-    $seen=@{}
-    foreach ($sc in $scopes) {
-        if ($pineScopes -cnotcontains $sc -or $seen.ContainsKey($sc)) {return $invalid}
-        $seen[$sc]=$true
+    $plan=Invoke-PinePlan -Token $token
+    $summary=''
+    if ($plan.state -eq 'valid') {
+        $summary=$plan.ref+' · Pro · '+(Get-SweepText '有效期至 ' 'Valid through ')+$plan.expires
+    } elseif ($plan.state -eq 'expired') {
+        $summary=(Get-SweepText '授权已到期 ' 'Expired ')+$plan.expires
     }
-    $rsa=[Security.Cryptography.RSA]::Create()
-    try {
-        $rsa.FromXmlString('<RSAKeyValue><Modulus>qBkkRnFl/uVnORsCHOtwyNxjYcDJHd1hWkOylAi+VrE+n8IVk6VJPqe+uySQFfDDQ9pfmcHzFpkD9v7TnHzm3KFgPLU0+kDOG147g0/v/KdrWBKevboB78VL0p4WSNaDcoBoBy0tSk2GEuSl16YqQx51xjIuv2IfzgvkFESFixZiVjJsYSZvoYmOqSizTQzmL6Nuchzs1T92XPjFxCzBltUyBhzTYSvrKwjqdKtTF1NVGeLQzlgGC7FJmSVUPLicDOhp0cyzb8MidM8F248oXpvJViRZHqvIsborvNAhlnnkeaYFyMn2g6CsZKvLAFZwi4CisDsmMWSGbsGTLtcJPQ==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>')
-        $body=[Text.Encoding]::UTF8.GetBytes(($p[0..4] -join '|'))
-        if (!$rsa.VerifyData($body,[Convert]::FromBase64String($p[5]),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)) {
-            return $invalid
-        }
-    } catch {return $invalid} finally {$rsa.Dispose()}
-    if ([DateTime]::Today -gt $expires.Date) {
-        return [pscustomobject]@{State='expired';Ref=$p[1];Expires=$p[3];Summary=(Get-SweepText ("商业授权已于 $($p[3]) 到期") ("License expired on $($p[3])"))}
-    }
-    return [pscustomobject]@{State='valid';Ref=$p[1];Expires=$p[3];Summary=($p[1]+' · '+(Get-SweepText '商业授权 · 有效期至' 'Commercial · Valid through')+' '+$p[3])}
+    return [pscustomobject]@{State=$plan.state;Ref=$plan.ref;Expires=$plan.expires;Summary=$summary}
 }
 function Get-PineReceipt([string]$token) {
     $res=Test-PineToken $token
@@ -65,7 +42,7 @@ function Show-PineRegistration {
         $info.SetBounds(22,18,536,118)
         $status=Get-PineStatus
         if (!$status) {$status=(Get-SweepText '未选择' 'Not selected')}
-        $info.Text=(Get-SweepText '青松坞 · 许可与授权' 'License')+'    '+$status+[Environment]::NewLine+(Get-SweepText '仅个人非商用免费。企业内部使用、个人接单、分发转售、嵌入集成与托管服务均须先申请并付费获取 1 年期商用授权码，离线验证。选择用途即同意使用许可。' 'Free for personal noncommercial use only. Any enterprise, freelance, distribution, resale, embedding, or hosting use requires a paid 1-year license code verified offline. Choosing a use accepts the terms.')
+        $info.Text=(Get-SweepText '青松坞 · 许可与授权' 'License')+'    '+$status+[Environment]::NewLine+(Get-SweepText '仅个人非商用免费。付费授权可无限监控。企业内部使用、个人接单、分发转售、嵌入集成与托管服务均须先申请并付费获取 1 年期商用授权码，离线验证。选择用途即同意使用许可。' 'Free for personal noncommercial use only. Paid licenses unlock unlimited monitoring. Any enterprise, freelance, distribution, resale, embedding, or hosting use requires a paid 1-year license code verified offline. Choosing a use accepts the terms.')
         $dialog.Controls.Add($info)
         $code=New-Object Windows.Forms.TextBox
         $code.SetBounds(22,145,536,32)

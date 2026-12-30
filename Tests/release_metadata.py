@@ -1,5 +1,6 @@
 """Check version and licensing across clients without running the apps."""
 from pathlib import Path
+import hashlib
 import plistlib
 import re
 import sys
@@ -40,6 +41,11 @@ for file in ("LICENSE","README.md","README.zh-CN.md","Windows/README.md","Source
     content = source(file)
     for forbidden in ("免费登记", "无需另交许可费", "费用 0 元"):
         check(forbidden not in content, f"stale free-commercial term '{forbidden}' in {file}")
+for name, client in [("libpinejetty_license.dylib", "Sources/MonitorRuntime.swift"),
+                     ("pinejetty_license.dll", "Windows/MonitorRuntime.ps1")]:
+    digest = hashlib.sha256((root / "Runtime" / name).read_bytes()).hexdigest()
+    check(digest in source(client), "runtime mismatch for " + client)
+check(not list((root / "Runtime").rglob("*.rs")), "unexpected runtime source")
 for arg in sys.argv[1:]:
     with zipfile.ZipFile(arg) as package:
         check(package.testzip() is None, "damaged file in " + arg)
@@ -47,6 +53,10 @@ for arg in sys.argv[1:]:
         prefix = "" if is_windows else "PineJetty.app/Contents/Resources/"
         for file in ("LICENSE", "NOTICE.md", "Resources/LICENSES.txt", "Resources/RustNotices.txt"):
             check(package.read(prefix + Path(file).name) == (root / file).read_bytes(), file)
+        lib = "pinejetty_license.dll" if is_windows else "libpinejetty_license.dylib"
+        path = lib if is_windows else "PineJetty.app/Contents/MacOS/" + lib
+        check(package.read(path) == (root / "Runtime" / lib).read_bytes(), lib)
+        check(package.read(prefix + "LicenseNotices.txt") == (root / "Runtime/LicenseNotices.txt").read_bytes(), "runtime notices")
         if is_windows:
             check(package.read("build.txt").decode().strip() == build, "Windows build")
             check("LLVM-LICENSE.txt" in package.namelist(), "Windows toolchain notice")

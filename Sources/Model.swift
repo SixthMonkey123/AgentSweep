@@ -38,6 +38,53 @@ final class Model: ObservableObject {
   @Published var login = false
   @Published var reviewID: String?
   @Published var settings = false
+  @Published private(set) var plan: MonitorPlan?
+  private var scheduled: [Agent] { plan?.project(prefs.agents) ?? [] }
+  private func replan() {
+    let next = MonitorPlan.request(prefs.agents)
+    if plan == next { return }
+    let prior = plan?.active ?? []
+    plan = next
+    let unchanged = Set((next?.active ?? []).filter { prior.contains($0) }.map(\.id))
+    data = data.filter { unchanged.contains($0.key) }
+    dirty = true
+    if stream != nil { observe() }
+  }
+  func priority(_ id: String) {
+    guard !busy, let i = prefs.agents.firstIndex(where: { $0.id == id }) else { return }
+    let item = prefs.agents.remove(at: i)
+    prefs.agents.insert(item, at: 0)
+    replan()
+    save()
+    refresh()
+  }
+  var usage: String {
+    guard let plan else { return L("监控组件不可用", "Monitor unavailable") }
+    if plan.state == "expired" { return L("授权已过期", "License expired") }
+    if plan.state == "invalid" { return L("请验证授权", "Check license") }
+    return L("监控项 ", "Monitors ") + "\(plan.used) / " + (plan.limit.map(String.init) ?? "∞ · Pro")
+  }
+  func isPausedPath(_ path: String) -> Bool {
+    scheduled.first { $0.id == selection }?.extra.contains(path) != true
+  }
+  func pauseLabel(_ id: String) -> String {
+    guard let plan, !plan.paused.contains(id) else { return L("暂停 · ", "Paused · ") }
+    return plan.partial.contains(id) ? L("部分暂停 · ", "Partial · ") : ""
+  }
+  private func admit(_ trial: Prefs) -> Bool {
+    guard let next = MonitorPlan.request(trial.agents) else {
+      ask(L("监控组件不可用", "Monitor unavailable"), L("请重新安装完整应用。", "Reinstall the complete app."))
+      return false
+    }
+    if next.complete { return true }
+    let choice = ask(usage,
+      L("每个应用和每个自选目录各占一项。请先移除旧项，或使用有效付费授权解锁无限监控。",
+        "Each app and each custom folder uses one slot. Remove monitors or activate a paid license for unlimited monitoring."),
+      [L("管理监控", "Manage monitors"), L("升级 Pro", "Upgrade to Pro"), L("取消", "Cancel")])
+    if choice == 0 { editingMonitors = true }
+    if choice == 1 { Task { @MainActor in _ = PineRegistration.choose() } }
+    return false
+  }
   private var stream: FileActivityMonitor?
   private var watched = [String]()
   private var dirty = true
@@ -63,7 +110,13 @@ final class Model: ObservableObject {
       prefs = p
       prefs.normalizeMonitors()
       selection = prefs.agents.first?.id ?? ""
+    } else if settingsURL == storeURL && !fm.fileExists(atPath: settingsURL.path) {
+      // Do not fill a new profile with apps that have never been installed.
+      for a in defaults where !a.app.isEmpty && !isDir(a.app) && roots(a).isEmpty {
+        prefs.stopMonitoring(a.id)
+      }
     }
+    replan()
     login = SMAppService.mainApp.status == .enabled
   }
   func save() {
@@ -82,6 +135,7 @@ final class Model: ObservableObject {
   func change(_ mutate: (inout Agent) -> Void) {
     if let i = prefs.agents.firstIndex(where: { $0.id == selection }) {
       mutate(&prefs.agents[i])
+      replan()
       save()
       dirty = true
     }
@@ -100,7 +154,12 @@ final class Model: ObservableObject {
     } catch { ask(L("无法更改登录启动", "Cannot update login item"), error.localizedDescription) }
   }
   func start() {
-    running = Set(prefs.agents.filter(\.running).map(\.id))
+    replan()
+    NotificationCenter.default.addObserver(forName: .init(PineRegistration.key), object: nil, queue: .main) { [weak self] _ in
+      self?.replan()
+      self?.refresh()
+    }
+    running = Set(scheduled.filter(\.running).map(\.id))
     timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
       self?.tick()
     }
@@ -116,12 +175,13 @@ final class Model: ObservableObject {
     refresh()
   }
   func tick() {
+    replan()
     guard !busy, !deepOpen, reviewID == nil, !unloading else { return }
     let since = Date().timeIntervalSince(last ?? .distantPast)
     if (dirty && since >= 45) || since >= Double(prefs.interval * 60) { refresh() }
   }
   func observe() {
-    let slides = prefs.agents.contains { $0.id == shared }
+    let slides = scheduled.contains { $0.id == shared }
     let observeTemp = slides && (!isDir(slideRoot) || !isDir(snapshotRoot))
     let paths = Set(
       data.values.flatMap { $0.rows.map { $0.root.path } } + [
@@ -150,10 +210,11 @@ final class Model: ObservableObject {
   }
   func refresh() {
     guard !busy, !deepOpen, reviewID == nil, !unloading else { return }
+    replan()
     busy = true
     dirty = false
-    let agents = prefs.agents
-    let blocked = prefs.blockedIDs.union(agents.map(\.id))
+    let agents = scheduled
+    let blocked = prefs.blockedIDs.union(prefs.agents.map(\.id))
     let discovery = prefs.discovery
     let staleDays = prefs.effectiveStaleDays
     let due = Date().timeIntervalSince(deepDate) >= 600
@@ -168,7 +229,9 @@ final class Model: ObservableObject {
           self.deepReport = deep
         }
         // A user can stop several monitors while this snapshot is being scanned.
-        let monitored = Set(self.prefs.agents.map(\.id))
+        self.replan()
+        let snapshot = Dictionary(uniqueKeysWithValues: agents.map { ($0.id, $0.extra) })
+        let monitored = Set(self.scheduled.filter { snapshot[$0.id] == $0.extra }.map(\.id))
         self.data = result.filter { monitored.contains($0.key) }
         self.free = free
         self.newApps = found.filter {
@@ -216,7 +279,7 @@ final class Model: ObservableObject {
   }
   func update() {
     let now = Date()
-    let live = Set(prefs.agents.filter(\.running).map(\.id))
+    let live = Set(scheduled.filter(\.running).map(\.id))
     let exited = running.subtracting(live)
     running = live
     let largest = data.max { $0.value.size < $1.value.size }?.key
@@ -229,7 +292,7 @@ final class Model: ObservableObject {
           "Only \(bytes(free)) free. Review the largest folders."), largest)
     }
     var automatic: [Agent] = []
-    for a in prefs.agents {
+    for a in scheduled {
       guard let report = data[a.id] else { continue }
       var points = prefs.history[a.id] ?? []
       let old = points.last?.size ?? 0
@@ -365,7 +428,11 @@ final class Model: ObservableObject {
     }
   }
   func add(_ a: Agent) {
-    prefs.monitor(a)
+    var trial = prefs
+    trial.monitor(a)
+    guard admit(trial) else { return }
+    prefs = trial
+    replan()
     newApps.removeAll { $0.id == a.id }
     selection = a.id
     banner = L("已加入 \(a.name)", "Added \(a.name)")
@@ -412,6 +479,10 @@ final class Model: ObservableObject {
             id: UUID().uuidString, name: url(path).lastPathComponent, mode: 0, extra: [path],
             builtIn: false))
       } else {
+        var trial = prefs
+        guard let index = trial.agents.firstIndex(where: { $0.id == selection }) else { return }
+        trial.agents[index].extra.append(path)
+        guard admit(trial) else { return }
         change { $0.extra.append(path) }
         refresh()
       }
@@ -430,6 +501,7 @@ final class Model: ObservableObject {
   func stopMonitor(_ id: String) {
     guard cleaningID != id, prefs.agents.contains(where: { $0.id == id }) else { return }
     prefs.stopMonitoring(id)
+    replan()
     if selection == id { selection = prefs.agents.first?.id ?? "" }
     data[id] = nil
     running.remove(id)

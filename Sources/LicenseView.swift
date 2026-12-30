@@ -7,6 +7,7 @@ struct LicenseView: View {
     case license = "LICENSE"
     case credits = "NOTICE.md"
     case upstream = "LICENSES.txt"
+    case runtime = "LicenseNotices.txt"
     case dependencies = "RustNotices.txt"
 
     var title: String {
@@ -14,6 +15,7 @@ struct LicenseView: View {
       case .license: return L("使用许可", "Terms")
       case .credits: return L("致谢", "Credits")
       case .upstream: return L("历史与上游许可", "Earlier & upstream licenses")
+      case .runtime: return L("授权组件", "Runtime")
       case .dependencies: return L("引擎依赖", "Engine dependencies")
       }
     }
@@ -34,7 +36,7 @@ struct LicenseView: View {
         Spacer()
         let root = "https://github.com/SixthMonkey123/PineJetty"
         if let url = URL(string: root + (version.map { "/tree/v" + $0 } ?? "")) {
-          Link(L("查看对应源码", "Corresponding source"), destination: url)
+          Link(L("查看公开源码", "Client source"), destination: url)
         }
       }
       Text("Copyright (c) 2026 AgentSweep contributors").font(.callout)

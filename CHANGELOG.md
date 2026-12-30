@@ -1,3 +1,9 @@
+# PineJetty 1.3.0 (build 23) · 2026-12-30
+
+个人非商用免费版最多同时监控 10 项。每个应用计 1 项，内置缓存路径不另计。每个自选目录另计 1 项。有效 PJ-1.2 付费授权可解锁 Pro 无限监控。超出名额的旧配置会暂停，移出监控不会删除文件。仅授权与监控注册调度模块以闭源二进制形式提供，其余客户端代码按 PJ-1.2 公开可查。
+
+Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.
+
 # PineJetty 1.2.6 (build 22) · 2026-12-30
 
 修复缓存监控移除一项后其余 × 暂时变灰的问题。点击「−」进入编辑模式，连续点击多张卡片的「×」即可逐个移出监控。每次点击立即生效，最后点一次「完成」。可通过「＋ → 恢复监控」重新加入。不会删除文件或断开任务回调。

@@ -113,6 +113,9 @@ struct Prefs: Codable {
       other.mode = 0
       agents.append(other)
     }
+    // Preserve the user's monitor priority across canonical rule upgrades.
+    let order = Dictionary(saved.enumerated().map { ($1.id, $0) }, uniquingKeysWith: min)
+    agents.sort { order[$0.id, default: Int.max] < order[$1.id, default: Int.max] }
   }
   var history = [String: [Sample]]()
   var log = [String]()

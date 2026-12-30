@@ -73,7 +73,7 @@ function Show-SweepAbout {
         $sourceLink.Text = (Get-SweepText '对应源代码' 'Corresponding source') + " · GitHub / SixthMonkey123 / PineJetty / v$sweepVersion"
         $sourceLink.Add_LinkClicked({ Start-Process -FilePath "https://github.com/SixthMonkey123/PineJetty/tree/v$sweepVersion" })
         $header.Controls.Add($sourceLink)
-        foreach ($name in 'LICENSE','NOTICE.md','LICENSES.txt','RustNotices.txt','LLVM-LICENSE.txt') {
+        foreach ($name in 'LICENSE','NOTICE.md','LICENSES.txt','RustNotices.txt','LicenseNotices.txt','LLVM-LICENSE.txt') {
             $path = Join-Path $PSScriptRoot $name
             if ($name -eq 'LLVM-LICENSE.txt' -and ![IO.File]::Exists($path)) {continue}
             $page = $pages.TabPages.Add($name)
@@ -90,7 +90,7 @@ function Show-SweepAbout {
     } finally { $about.Dispose() }
 }
 Add-SweepButton $aboutTitle {Show-SweepAbout}
-Add-SweepButton (Get-SweepText '许可与授权' 'License') { [void](Show-PineRegistration) }
+Add-SweepButton (Get-SweepText '许可与授权' 'License') { if (Show-PineRegistration) { Show-SweepFolders } }
 function Invoke-SweepCore([string[]]$argv) {
     $p=New-Object Diagnostics.Process
     $p.StartInfo.FileName=$engine

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PineJetty-1.2
 import AppKit
-import Security
 
 enum PineRegistration {
   enum Verification: Equatable {
@@ -11,66 +10,14 @@ enum PineRegistration {
 
   static let key = "PineJetty.PJ-1.2"
   static let host = "https://www.tidydocklab.com/"
-  static let validScopes: Set<String> = [
-    "internal", "freelance", "service", "distribution", "integration", "hosting"
-  ]
-  static let publicKey = "MIIBCgKCAQEAqBkkRnFl/uVnORsCHOtwyNxjYcDJHd1hWkOylAi+VrE+n8IVk6VJPqe+uySQFfDDQ9pfmcHzFpkD9v7TnHzm3KFgPLU0+kDOG147g0/v/KdrWBKevboB78VL0p4WSNaDcoBoBy0tSk2GEuSl16YqQx51xjIuv2IfzgvkFESFixZiVjJsYSZvoYmOqSizTQzmL6Nuchzs1T92XPjFxCzBltUyBhzTYSvrKwjqdKtTF1NVGeLQzlgGC7FJmSVUPLicDOhp0cyzb8MidM8F248oXpvJViRZHqvIsborvNAhlnnkeaYFyMn2g6CsZKvLAFZwi4CisDsmMWSGbsGTLtcJPQIDAQAB"
-
-  private static func isValidDate(_ text: String) -> Bool {
-    guard text.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return false }
-    let fmt = DateFormatter()
-    fmt.calendar = Calendar(identifier: .gregorian)
-    fmt.locale = Locale(identifier: "en_US_POSIX")
-    fmt.timeZone = TimeZone(secondsFromGMT: 0)
-    fmt.dateFormat = "yyyy-MM-dd"
-    fmt.isLenient = false
-    guard let parsed = fmt.date(from: text) else { return false }
-    return fmt.string(from: parsed) == text
-  }
-
-  private static func localToday() -> String {
-    let fmt = DateFormatter()
-    fmt.calendar = Calendar(identifier: .gregorian)
-    fmt.locale = Locale(identifier: "en_US_POSIX")
-    fmt.timeZone = .current
-    fmt.dateFormat = "yyyy-MM-dd"
-    return fmt.string(from: Date())
-  }
-
-  static func verify(_ token: String, publicKeyBase64: String = publicKey, today: String? = nil) -> Verification {
-    let parts = token.components(separatedBy: "|")
-    guard token.utf8.count <= 1024,
-      parts.count == 6,
-      parts[0] == "PJ-1.2",
-      parts[1].range(of: #"^PJ12-[0-9A-F]{20}$"#, options: .regularExpression) != nil,
-      isValidDate(parts[2]),
-      isValidDate(parts[3]),
-      parts[2] <= parts[3]
-    else { return .invalid }
-
-    let scopes = parts[4].split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-    guard (1...validScopes.count).contains(scopes.count),
-      Set(scopes).count == scopes.count,
-      scopes.allSatisfy({ validScopes.contains($0) }),
-      let sig = Data(base64Encoded: parts[5]),
-      let bytes = Data(base64Encoded: publicKeyBase64),
-      let rsa = SecKeyCreateWithData(
-        bytes as CFData,
-        [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPublic] as CFDictionary,
-        nil
-      )
-    else { return .invalid }
-
-    let message = Data(parts.prefix(5).joined(separator: "|").utf8)
-    guard SecKeyVerifySignature(rsa, .rsaSignatureMessagePKCS1v15SHA256,
-      message as CFData, sig as CFData, nil)
-    else { return .invalid }
-
-    let currentDay = today ?? localToday()
-    if currentDay > parts[3] {
-      return .expired(ref: parts[1], expires: parts[3])
+  static func verify(_ token: String) -> Verification {
+    guard let plan = MonitorPlan.request([], token: token),
+          let ref = plan.ref, let expires = plan.expires else { return .invalid }
+    switch plan.state {
+    case "valid": return .valid(ref: ref, expires: expires, scopes: plan.scopes ?? [])
+    case "expired": return .expired(ref: ref, expires: expires)
+    default: return .invalid
     }
-    return .valid(ref: parts[1], expires: parts[3], scopes: scopes)
   }
 
   static func receipt(_ token: String) -> String? {
@@ -109,8 +56,8 @@ enum PineRegistration {
                          "License expired on \(date). Renew for a new 1.2 code or switch to personal use.")
       }
       alert.informativeText = L("当前用途", "Current use") + " · " + status + "\n\n" +
-        L("仅个人非商用免费。企业内部使用、个人接单、分发转售、嵌入集成与托管服务均须先申请并付费获取 1 年期商用授权码，离线验证。选择用途即同意使用许可。",
-          "Free for personal noncommercial use only. Any enterprise, freelance, distribution, resale, embedding, or hosting use requires a paid 1-year license code verified offline. Choosing a use accepts the terms.") +
+        L("仅个人非商用免费。付费授权可无限监控。企业内部使用、个人接单、分发转售、嵌入集成与托管服务均须先申请并付费获取 1 年期商用授权码，离线验证。选择用途即同意使用许可。",
+          "Free for personal noncommercial use only. Paid licenses unlock unlimited monitoring. Any enterprise, freelance, distribution, resale, embedding, or hosting use requires a paid 1-year license code verified offline. Choosing a use accepts the terms.") +
         extra
       let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 26))
       field.placeholderString = L("粘贴 1.2 商用授权码 · 离线验证", "Paste 1.2 commercial license code")
@@ -128,12 +75,14 @@ enum PineRegistration {
       switch alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue {
       case 0:
         UserDefaults.standard.set("personal", forKey: key)
+        NotificationCenter.default.post(name: .init(key), object: nil)
         return true
       case 1:
         let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         switch verify(value) {
         case .valid:
           UserDefaults.standard.set(value, forKey: key)
+          NotificationCenter.default.post(name: .init(key), object: nil)
           return true
         case let .expired(_, date):
           failure = .expired(date)
@@ -144,7 +93,7 @@ enum PineRegistration {
         NSWorkspace.shared.open(URL(string: host + "register/")!)
       case 3:
         let terms = NSAlert()
-        terms.messageText = "PineJetty 1.2"
+        terms.messageText = "PineJetty · PJ-1.2"
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 460, height: 310))
         scroll.hasVerticalScroller = true
         let text = NSTextView(frame: scroll.bounds)

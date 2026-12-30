@@ -1,4 +1,8 @@
-# 青松坞 PineJetty 1.2.6 for Windows x64
+# 青松坞 PineJetty 1.3.0 for Windows x64
+
+个人非商用免费版最多同时监控 10 项。每个应用计 1 项，内置缓存路径不另计。每个自选目录另计 1 项。有效 PJ-1.2 付费授权可解锁 Pro 无限监控。超出名额的旧配置会暂停，移出监控不会删除文件。仅授权与监控注册调度模块以闭源二进制形式提供，其余客户端代码按 PJ-1.2 公开可查。
+
+Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.
 
 Windows 点击「− 编辑」，连续点击各行的「×」，最后点一次「完成」。通过「恢复监控」重新加入应用，自选目录用「添加目录」重新加入。
 
@@ -43,6 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw "Rust build failed" }
 $dest = New-Item -ItemType Directory -Path "dist/PineJetty-Windows-$([Guid]::NewGuid())" -Force
 Copy-Item Windows/*.cmd,Windows/*.ps1,Windows/PineJetty.ico,Windows/build.txt,Windows/README.md -Destination $dest.FullName
 Copy-Item LICENSE,NOTICE.md,PRIVACY.md,SECURITY.md,docs/WORKSPACE.md,Resources/LICENSES.txt,Resources/RustNotices.txt -Destination $dest.FullName
+Copy-Item Runtime/pinejetty_license.dll,Runtime/LicenseNotices.txt -Destination $dest.FullName
 Copy-Item Engine/target/release/agentsweep-core.exe -Destination $dest.FullName
 & (Join-Path $dest.FullName 'PineJetty.cmd')
 ```

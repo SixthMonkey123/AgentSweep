@@ -63,6 +63,14 @@ struct Sidebar: View {
           }.menuStyle(.borderlessButton).fixedSize().disabled(model.busy)
         }
       }.padding(.horizontal, 10).padding(.vertical, 17)
+      HStack {
+        Text(model.usage).monospacedDigit()
+        Spacer()
+        if model.plan?.limit != nil {
+          Button(L("升级 Pro", "Upgrade")) { _ = PineRegistration.choose() }
+            .buttonStyle(.plain).foregroundStyle(sea)
+        }
+      }.font(.caption).padding(.horizontal, 14).padding(.bottom, 6)
       Text(L("合计  ", "Total  ") + bytes(model.total)).font(.headline).monospacedDigit().padding(
         .horizontal, 18)
       Text(L("磁盘可用  ", "Free  ") + (model.free < 0 ? "—" : bytes(model.free))).foregroundStyle(
@@ -80,7 +88,7 @@ struct Sidebar: View {
               HStack(spacing: 10) {
                 AppGlyph(a: a)
                 VStack(alignment: .leading, spacing: 5) {
-                  Text(a.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                  Text(model.pauseLabel(a.id) + a.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
                   HStack {
                     Text(bytes(size)).font(.caption).monospacedDigit()
                     Spacer()
@@ -112,6 +120,9 @@ struct Sidebar: View {
                 }
               }
               .contextMenu {
+                if !model.pauseLabel(a.id).isEmpty {
+                  Button(L("优先监控", "Monitor first")) { model.priority(a.id) }.disabled(model.busy)
+                }
                 Button(L("停止监控", "Stop monitoring")) { model.removeMonitor(a.id) }
                   .disabled(model.busy)
               }
@@ -260,8 +271,13 @@ struct Dashboard: View {
         ) { m.choose(false) }
         Button(L("停止监控", "Stop monitoring")) { m.removeMonitor(m.selection) }
         ForEach(m.active.extra, id: \.self) { p in
-          Button(L("取消监控 ", "Stop watching ") + url(p).lastPathComponent) {
-            m.change { $0.extra.removeAll { $0 == p } }
+          Button((m.isPausedPath(p) ? L("已暂停 · ", "Paused · ") : "") +
+                 L("取消监控 ", "Stop watching ") + url(p).lastPathComponent) {
+            if UUID(uuidString: m.active.id) != nil && m.active.extra.count == 1 {
+              m.stopMonitor(m.selection)
+            } else {
+              m.change { $0.extra.removeAll { $0 == p } }
+            }
             m.refresh()
           }
         }
