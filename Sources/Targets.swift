@@ -119,6 +119,8 @@ struct Prefs: Codable {
   }
   var history = [String: [Sample]]()
   var log = [String]()
+  var usageLog: [UsageMessage]?
+  var lastReadUsage: UUID?
   var importedAssistant: Bool?
   var recentTrash = [String]()
   var total = 10, growth = 5, low = 50, interval = 10

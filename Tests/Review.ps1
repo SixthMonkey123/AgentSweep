@@ -231,3 +231,22 @@ if ($args -contains 'local') {
     $body = @{model=$models[0];stream=$false;think=$false;format='json';prompt='From synthetic candidates #1 original and #2 copy suggest one file to keep. Only JSON {"keep":1,"reason":"original"}'}
     Get-SweepAdvice (Invoke-SweepOllama 'generate' $body).response @(1,2)
 }
+
+. (Join-Path (Resolve-Path 'Windows').Path 'UsageLog.ps1')
+$script:usageFile = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()+'.json')
+try {
+    Read-UsageLog
+    $now = [datetime]::UtcNow
+    Add-UsageMessage 'quiet' 1 0 $now
+    Add-UsageMessage 'demo' 5500000000L 0 $now
+    Add-UsageMessage 'demo' 5500000000L 0 $now.AddMinutes(10)
+    Add-UsageMessage 'second' 1200000000L 510000000L $now
+    Save-UsageLog
+    Read-UsageLog
+    if (!$script:usageUnread -or $script:usageMessages.Count -ne 2) { throw 'Silent storage message persistence' }
+    Add-UsageMessage 'demo' 5500000000L 0 $now.AddHours(5)
+    if ($script:usageMessages.Count -ne 3) { throw 'Storage cooldown' }
+    foreach ($i in 1..105) { Add-UsageMessage "app$i" 5500000000L 0 $now }
+    if ($script:usageMessages.Count -ne 100 -or $script:usageMessages[0].agent -ne 'app105') { throw 'Storage log retention' }
+    'PASS storage activity and cooldown'
+} finally { [IO.File]::Delete($script:usageFile) }

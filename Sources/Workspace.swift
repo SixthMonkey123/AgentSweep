@@ -520,6 +520,10 @@ struct WorkspaceView: View {
           Label(
             L("\(w.tasks.count) 个会话", "\(w.tasks.count) sessions"), systemImage: "rectangle.stack")
         }.buttonStyle(.plain)
+        UsageLogButton(model: m) { id in
+          if let id { m.selection = id }
+          w.page = 0
+        }
       }
       .padding(.horizontal, inset)
       .frame(height: 44)

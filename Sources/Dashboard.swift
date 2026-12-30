@@ -340,7 +340,7 @@ struct Dashboard: View {
             })
         ) {
           Text(L("手动", "Manual")).tag(0)
-          Text(L("退出后询问", "Ask after exit")).tag(1)
+          Text(L("退出后记录", "Log on exit")).tag(1)
           if m.selection != shared { Text(L("自动移入废纸篓", "Auto Trash")).tag(2) }
         }.fixedSize()
       } else {

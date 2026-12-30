@@ -1,9 +1,10 @@
-PineJetty 1.3.0
+PineJetty 1.3.1
+Open the bell in the upper right to view the last 100 storage alerts. Select an app message to open its monitor.
 Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.
 Free for personal noncommercial use only. Any commercial, enterprise, or resale use requires a paid 1-year license code. See About & licenses to review the terms or switch use.
 
 Open the menu bar item. Click a row for Finder or right-click to copy a path. Use + for new apps or folders. Custom locations and community rules are watch-only. Alerts cannot cap writes.
-By default, review after exit. Reviewable size is not guaranteed free space. Only supported idle caches (24h) and old logs (7 days) can use opt-in Auto Trash.
+By default, items available for review are logged on exit. Reviewable size is not guaranteed free space. Only supported idle caches (24h) and old logs (7 days) can use opt-in Auto Trash.
 WorkBuddy slides are grouped by session and media filenames. Two newest sets per group are protected. More than one deck can share media. The two newest snapshots are protected globally. Review one older snapshot at a time with a byte-identical external saved deck. Changes younger than 30 minutes are protected. PPT files never use Auto Trash.
 Manual review defaults to Trash. Permanent deletion requires explicit confirmation and cannot be undone. In Settings, reveal recent items in Trash. Choose Put Back if available, or drag files back to their original folder. Check before emptying Trash. History stays on this Mac.
 Connect agents in Tasks. Disconnect before moving or uninstalling. Disk Management ranks the largest groups. Direct Codex review sends a preview to OpenAI only with per-call consent. Only explicitly selected, confirmed exact copies can move to Trash. Video needs a separate FFmpeg installation.

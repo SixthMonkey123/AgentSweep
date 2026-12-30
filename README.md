@@ -6,11 +6,11 @@
 
 PineJetty is a local macOS and Windows desktop utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. Both macOS and Windows include the task board, 9-mode disk manager, 4-way filters, safe Recycle Bin/Trash cleanup, 7-day storage history, and universal BYOK Agent review.
 
-## PineJetty 1.3.0
+## PineJetty 1.3.1
 
-- **See monitor status at a glance.** Check the active count and spot paused items directly in the cache monitor.
-- **Choose what to monitor first on macOS.** Right-click a paused item and choose “Monitor first”. PineJetty remembers your choice after you restart.
-- **Resume with your settings intact.** On Mac, paused apps and folders keep their settings, so you can resume monitoring without adding them again.
+- **Quiet storage alerts.** Open Storage activity in the upper right to see usage and growth alerts by time. A dot indicates unread messages.
+- **Local history.** PineJetty keeps the latest 100 messages across restarts and suppresses repeated alerts during a cooldown.
+- **Quick navigation on Mac.** Select an app message to open the corresponding monitor.
 
 ### Edit monitors
 
@@ -22,7 +22,7 @@ Free personal noncommercial use includes 10 monitors in total. Each app uses one
 
 Source-available license (`PJ-1.2` — **NOT** an OSI-approved open-source license). **Personal noncommercial use is free.** ALL commercial use — including company-internal work, R&D, employment, freelance/paid projects, paid courses, and client deliverables — and ALL redistribution, resale, OEM/product embedding, and hosted/SaaS offerings are **strictly prohibited without prior approval, payment, and an official 1-year `PJ-1.2` license code** from TidyDock Lab. [Request a commercial license](https://www.tidydocklab.com/register/), then paste the issued code on macOS or Windows to verify offline. See [terms](LICENSE).
 
-[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.0) · [Notices](NOTICE.md)
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.1) · [Notices](NOTICE.md)
 
 Disconnect hooks and quit AgentSweep before upgrading. Reconnect them in PineJetty. The existing settings directory is preserved. Run one copy at a time.
 

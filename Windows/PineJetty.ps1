@@ -22,7 +22,7 @@ try { . (Join-Path $PSScriptRoot 'MonitorRuntime.ps1') } catch {
     exit 1
 }
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.3.0'
+$sweepVersion = '1.3.1'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
@@ -265,8 +265,9 @@ function Update-UsageSignals {
         $diff = if($recent.Count){$amount-$recent[0].size}else{0}
         $script:usageSamples[$key] = @($recent + [pscustomobject]@{time=$now;size=$amount} | Select-Object -Last 2200)
         $signal = Get-UsageLevel $amount $diff
+        if ($signal) { Add-UsageMessage $key $amount $diff $now }
         foreach($line in $list.Items) {
-            if ($line.Text -ne $key) {continue}
+            if (!$script:allowed[$line.Tag] -or $line.Text -ne $key) {continue}
             if ($signal -eq 2) {$line.ForeColor=[Drawing.Color]::Firebrick}
             elseif ($signal -eq 1) {$line.ForeColor=[Drawing.Color]::DarkOrange}
             else {$line.ForeColor=[Drawing.SystemColors]::WindowText}
@@ -277,6 +278,7 @@ function Update-UsageSignals {
     $delta = Get-SweepGrowthDelta -Samples $script:historySamples -CurrentBytes $grandTotal
     $trendLabel.Text = (Get-SweepText '当前监控合计 {0:N2} GB · 1h {1:+0;-0;0} MB · 24h {2:+0;-0;0} MB · 历史样本 {3} 条（保留 7 天）' 'Monitored total {0:N2} GB · 1h {1:+0;-0;0} MB · 24h {2:+0;-0;0} MB · {3} samples (7d)') -f ($grandTotal/1e9),($delta.Delta1h/1e6),($delta.Delta24h/1e6),$script:historySamples.Count
     $trendChart.Invalidate()
+    if ($script:usageChanged) { Update-UsageLog }
 }
 function Test-SweepRunningProcess([string]$AgentName) {
     $pat = switch -Regex ($AgentName) {
@@ -521,6 +523,8 @@ $timer.Add_Tick({
     }
 })
 . (Join-Path $PSScriptRoot 'Workspace.ps1')
+. (Join-Path $PSScriptRoot 'UsageLog.ps1')
+Initialize-UsageLog
 Show-SweepFolders
 $timer.Start()
 $storageRefresh = New-Object System.Windows.Forms.Timer

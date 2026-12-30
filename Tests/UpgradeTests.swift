@@ -1,6 +1,44 @@
 import Foundation
 
 @main struct UpgradeTests {
+  static func checkStorageMessages() throws {
+    UserDefaults.standard.register(defaults: [PineRegistration.key: "personal"])
+    let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("usage.json")
+    let model = Model(settingsURL: file)
+    let id = workspaceCacheID
+    model.prefs.history[id] = [
+      Sample(date: Date().addingTimeInterval(-600), size: 0)
+    ]
+    model.prefs.total = 5
+    model.prefs.growth = 1
+    model.data[id] = Report(rows: [
+      Row(root: Root(path: "/sample", title: "Test", kind: .watch), size: 5_500_000_000)
+    ])
+    model.free = 1
+    model.banner = "unchanged"
+    model.update()
+    let messages = model.prefs.usageLog!
+    let expected: Set<String> = ["low", "review24" + id, "growth" + id, "limit" + id, "total"]
+    precondition(Set(messages.map(\.key)) == expected)
+    precondition(model.banner == "unchanged" && model.selection == shared && !model.busy)
+    model.update()
+    precondition(model.prefs.usageLog?.map(\.id) == messages.map(\.id))
+    let reopened = Model(settingsURL: file)
+    precondition(reopened.prefs.usageLog?.first?.id == messages.first?.id)
+    precondition(reopened.prefs.lastReadUsage == nil)
+    reopened.markUsageRead()
+    let read = Model(settingsURL: file)
+    precondition(read.prefs.lastReadUsage == messages.first?.id)
+    read.notice("limit" + id, "duplicate", id)
+    precondition(read.prefs.usageLog?.count == expected.count)
+    for i in 0...104 { read.notice("test\(i)", "message \(i)", nil) }
+    precondition(read.prefs.usageLog?.count == 100 && read.prefs.usageLog?.first?.key == "test104")
+    precondition(read.prefs.lastReadUsage != read.prefs.usageLog?.first?.id)
+    print("PASS silent concurrent storage alerts, cooldown, restart, read state and retention")
+  }
+
   static func checkMonitoring() throws {
     func restart(_ settings: Prefs) throws -> Prefs {
       var restored = try JSONDecoder().decode(Prefs.self, from: JSONEncoder().encode(settings))
@@ -32,6 +70,7 @@ import Foundation
 
   static func main() throws {
     try checkMonitoring()
+    try checkStorageMessages()
     let sandbox = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: sandbox) }
     // Do not wait for a refresh between taps. In-flight scans must not lock the list.

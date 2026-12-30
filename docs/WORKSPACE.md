@@ -1,5 +1,15 @@
 # 任务和文件 · Tasks and files
 
+## 占用增长日志 / Storage activity
+
+- **占用提醒静默记录**。打开右上角的「占用增长日志」，按时间查看应用占用和增长提醒。收到新消息时，入口会显示一个小圆点。
+- **最近 100 条记录保存在本机**。短时间内的同类提醒只记录一次，重新打开应用后仍能查看。
+- **Mac 快速定位**。点击与应用关联的消息，直接查看对应的监控卡片。
+
+- **Quiet storage alerts.** Open Storage activity in the upper right to see usage and growth alerts by time. A dot indicates unread messages.
+- **Local history.** PineJetty keeps the latest 100 messages across restarts and suppresses repeated alerts during a cooldown.
+- **Quick navigation on Mac.** Select an app message to open the corresponding monitor.
+
 缓存监控页会显示正在监控的项目数，并标记暂停项。
 
 The cache monitor shows the active count and marks paused items.
@@ -14,7 +24,7 @@ Windows 点击「− 编辑」，连续点击各行的「×」，最后点一次
 
 On Windows, click − Edit, then × on multiple rows. Click Done once at the end. Use Restore monitoring for apps and Add folder for custom folders.
 
-## 1.3.0 · 关于与许可 / About & licenses
+## 1.3.1 · 关于与许可 / About & licenses
 
 个人非商用免费版最多同时监控 10 项。每个应用计 1 项，内置缓存路径不另计。每个自选目录另计 1 项。有效 PJ-1.2 付费授权可解锁 Pro 无限监控。超出名额的旧配置会暂停，移出监控不会删除文件。仅授权与监控注册调度模块以闭源二进制形式提供，其余客户端代码按 PJ-1.2 公开可查。
 

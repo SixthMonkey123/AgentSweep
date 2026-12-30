@@ -1,9 +1,9 @@
-# PineJetty 1.3.0 (build 23) · 2026-12-30
+# PineJetty 1.3.1 (build 24) · 2026-12-30
 
-- **监控状态一目了然**。缓存监控页显示正在监控的项目数，暂停的项目也有清晰标记。
-- **自选监控顺序**。在 macOS 上，右键点击暂停的项目，选择「优先监控」。重新打开应用后仍保留你的选择。
-- **恢复监控更省事**。Mac 会保留已暂停的应用和目录设置，恢复时无需重新添加。
+- **占用提醒静默记录**。打开右上角的「占用增长日志」，按时间查看应用占用和增长提醒。收到新消息时，入口会显示一个小圆点。
+- **最近 100 条记录保存在本机**。短时间内的同类提醒只记录一次，重新打开应用后仍能查看。
+- **Mac 快速定位**。点击与应用关联的消息，直接查看对应的监控卡片。
 
-- **See monitor status at a glance.** Check the active count and spot paused items directly in the cache monitor.
-- **Choose what to monitor first on macOS.** Right-click a paused item and choose “Monitor first”. PineJetty remembers your choice after you restart.
-- **Resume with your settings intact.** On Mac, paused apps and folders keep their settings, so you can resume monitoring without adding them again.
+- **Quiet storage alerts.** Open Storage activity in the upper right to see usage and growth alerts by time. A dot indicates unread messages.
+- **Local history.** PineJetty keeps the latest 100 messages across restarts and suppresses repeated alerts during a cooldown.
+- **Quick navigation on Mac.** Select an app message to open the corresponding monitor.

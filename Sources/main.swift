@@ -92,7 +92,6 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     window.center()
     window.setFrameAutosaveName("CacheWindow")
     m.status = { [weak self] str in self?.item.button?.title = " " + str }
-    m.present = { [weak self] in self?.show() }
     let main = NSMenu()
     let submenu = NSMenu()
     let aboutItem = submenu.addItem(

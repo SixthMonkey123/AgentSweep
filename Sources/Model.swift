@@ -93,9 +93,7 @@ final class Model: ObservableObject {
   private var lastAutomatic = [String: Date]()
   private var appNotice = Set<String>()
   private var pending = Set<String>()
-  private var unloading = false
   var pauseAutomatic: () -> Bool = { false }
-  var present: (() -> Void)?
   var status: ((String) -> Void)?
   var total: Int64 { data.values.reduce(0) { $0 + $1.size } }
   var totalStale: Int64 { data.values.reduce(0) { $0 + $1.staleSize } }
@@ -115,6 +113,11 @@ final class Model: ObservableObject {
       for a in defaults where !a.app.isEmpty && !isDir(a.app) && roots(a).isEmpty {
         prefs.stopMonitoring(a.id)
       }
+    }
+    if prefs.usageLog == nil {
+      // Do not carry over the old modal's "Later" timers into an empty inbox.
+      prefs.usageLog = []
+      prefs.snooze = [:]
     }
     replan()
     login = SMAppService.mainApp.status == .enabled
@@ -176,7 +179,7 @@ final class Model: ObservableObject {
   }
   func tick() {
     replan()
-    guard !busy, !deepOpen, reviewID == nil, !unloading else { return }
+    guard !busy, !deepOpen, reviewID == nil else { return }
     let since = Date().timeIntervalSince(last ?? .distantPast)
     if (dirty && since >= 45) || since >= Double(prefs.interval * 60) { refresh() }
   }
@@ -206,10 +209,10 @@ final class Model: ObservableObject {
     guard cleaned != workspaceCWDs else { return }
     workspaceCWDs = cleaned
     dirty = true
-    if !busy && reviewID == nil && !unloading { refresh() }
+    if !busy && reviewID == nil { refresh() }
   }
   func refresh() {
-    guard !busy, !deepOpen, reviewID == nil, !unloading else { return }
+    guard !busy, !deepOpen, reviewID == nil else { return }
     replan()
     busy = true
     dirty = false
@@ -254,30 +257,24 @@ final class Model: ObservableObject {
     else { return 0 }
     return (data[id]?.size ?? 0) - start.size
   }
+  // Scans only append local messages. Only the user can open the log or select a card.
   func notice(_ key: String, _ text: String, _ id: String?, hours: Double = 4) {
-    guard !editingMonitors, (prefs.snooze[key] ?? .distantPast) < Date(), !unloading else { return }
-    prefs.snooze[key] = Date().addingTimeInterval(hours * 3600)
-    log(text)
-    banner = text
-    unloading = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-      defer { self.unloading = false }
-      guard !self.editingMonitors, !self.deepOpen, self.reviewID == nil && !self.settings else { return }
-      if let id, !self.prefs.agents.contains(where: { $0.id == id }) { return }
-      if ask(L("青松坞 PineJetty", "PineJetty"), text, [L("查看详情", "View"), L("稍后提醒", "Later")]) == 0 {
-        if let id {
-          self.selection = id
-          self.pending.remove(id)
-        }
-        self.present?()
-      } else {
-        if let id, key.hasPrefix("exit") { self.pending.insert(id) }
-        self.prefs.snooze[key] = Date().addingTimeInterval(3600)
-        self.save()
-      }
-    }
+    let now = Date()
+    guard (prefs.snooze[key] ?? .distantPast) < now else { return }
+    prefs.snooze[key] = now.addingTimeInterval(hours * 3600)
+    var entries = prefs.usageLog ?? []
+    entries.insert(UsageMessage(id: UUID(), date: now, text: text, agentID: id, key: key), at: 0)
+    prefs.usageLog = Array(entries.prefix(100))
   }
+
+  func markUsageRead() {
+    guard let latest = prefs.usageLog?.first?.id, prefs.lastReadUsage != latest else { return }
+    prefs.lastReadUsage = latest
+    save()
+  }
+
   func update() {
+    let previousMessage = prefs.usageLog?.first?.id
     let now = Date()
     let live = Set(scheduled.filter(\.running).map(\.id))
     let exited = running.subtracting(live)
@@ -316,8 +313,8 @@ final class Model: ObservableObject {
       let daily = delta(a.id, 24)
       if daily >= 500_000_000 {
         notice("review24" + a.id,
-          L("\(a.name) 近 24 小时增长 \(bytes(daily))，可在深度清理中复核。",
-            "\(a.name) grew by \(bytes(daily)) in 24 hours. Check Deep review."), a.id, hours: 24)
+          L("\(a.name) 近 24 小时增长 \(bytes(daily))，当前占用 \(bytes(report.size))。",
+            "\(a.name) grew by \(bytes(daily)) in 24 hours and now uses \(bytes(report.size))."), a.id, hours: 24)
       }
       let growth = delta(a.id, 1)
       if growth >= Int64(prefs.growth) * GB {
@@ -386,12 +383,12 @@ final class Model: ObservableObject {
           "发现 \(a.name) 等 \(newApps.count) 个可能的 Agent。可在「发现」中选择是否加入。",
           "Found \(newApps.count) possible agents including \(a.name). Review them under Discovered."
         ), nil, hours: 168)
-      if unloading { appNotice.formUnion(newApps.map(\.id)) }
+      appNotice.formUnion(newApps.map(\.id))
     }
     save()
     if !editingMonitors, !pauseAutomatic(), let a = automatic.first,
       prefs.agents.contains(where: { $0.id == a.id && $0.mode == 2 }),
-      !unloading, !settings, reviewID == nil, let items = data[a.id]?.items
+      prefs.usageLog?.first?.id == previousMessage, !settings, reviewID == nil, let items = data[a.id]?.items
     {
       lastAutomatic[a.id] = now
       perform(a, items, true, nil)

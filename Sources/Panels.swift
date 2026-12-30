@@ -130,12 +130,14 @@ struct PreferencesView: View {
         Section(L("后台运行", "Background")) {
           Toggle(
             L("登录 Mac 时启动", "Launch at login"), isOn: Binding(get: { m.login }, set: m.toggleLogin))
-          Toggle(L("发现新安装的 Agent 时提醒我", "Notify about new agents"), isOn: $m.prefs.discovery)
+          Toggle(L("在日志中记录新发现的 Agent", "Log newly discovered agents"), isOn: $m.prefs.discovery)
           Picker(L("定期检查", "Scan every"), selection: $m.prefs.interval) {
             ForEach([1, 5, 10, 15, 30, 60], id: \.self) { Text(L("\($0) 分钟", "\($0) min")).tag($0) }
           }
         }
-        Section(L("磁盘提醒", "Alerts")) {
+        Section(L("磁盘提醒", "Storage alerts")) {
+          Text(L("提醒会静默记入右上角的「占用增长日志」。",
+                 "Alerts go to the storage log in the upper right.")).foregroundStyle(.secondary)
           Stepper(
             L("监控目录合计超过 \(m.prefs.total) GB", "Total above \(m.prefs.total) GB"),
             value: $m.prefs.total, in: 1...500)
