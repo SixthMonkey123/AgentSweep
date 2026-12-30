@@ -6,7 +6,7 @@ struct RunInfo: Decodable, Identifiable {
   let time, start: Int
   let outputs: [String]
   let turn, evidence: String
-  let title: String?
+  var title: String? = nil
   var displayTitle: String {
     let t = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     if !t.isEmpty { return t }
