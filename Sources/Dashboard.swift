@@ -28,31 +28,41 @@ struct AppGlyph: View {
 }
 struct Sidebar: View {
   @ObservedObject var model: Model
+  @State private var editingMonitors = false
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         Image(systemName: "internaldrive.fill").font(.title2).foregroundStyle(sea)
-        Text(L("青松坞 PineJetty", "PineJetty")).font(.title3.bold())
+        Text(L("青松坞 PineJetty", "PineJetty")).font(.headline.bold())
+          .lineLimit(1).minimumScaleFactor(0.85)
         Spacer()
-        Button { model.removeMonitor(model.selection) } label: {
-          Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
-        }.buttonStyle(.plain).disabled(model.busy || model.prefs.agents.isEmpty)
-          .help(L("停止监控所选项目", "Stop monitoring selection"))
-          .accessibilityLabel(L("停止监控所选项目", "Stop monitoring selection"))
-        Menu {
-          Button(L("添加应用…", "Add app…")) { model.choose(true) }
-          Button(L("添加监控目录…", "Watch folder…")) { model.choose(false) }
-          if let stopped = model.prefs.stopped, !stopped.isEmpty {
-            Divider()
-            Menu(L("恢复监控", "Restore monitoring")) {
-              ForEach(stopped) { agent in
-                Button(agent.name) { model.add(agent) }
+        if editingMonitors {
+          Button(L("完成", "Done")) { editingMonitors = false }
+            .buttonStyle(.plain).font(.callout.bold()).foregroundStyle(sea)
+            .fixedSize().frame(height: 22).accessibilityIdentifier("monitors.done")
+        } else {
+          Button { editingMonitors = true } label: {
+            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+              .frame(width: 22, height: 22).contentShape(Rectangle())
+          }.buttonStyle(.plain).disabled(model.prefs.agents.isEmpty)
+            .help(L("编辑监控列表", "Edit monitors"))
+            .accessibilityLabel(L("编辑监控列表", "Edit monitors"))
+            .accessibilityIdentifier("monitors.edit")
+          Menu {
+            Button(L("添加应用…", "Add app…")) { model.choose(true) }
+            Button(L("添加监控目录…", "Watch folder…")) { model.choose(false) }
+            if let stopped = model.prefs.stopped, !stopped.isEmpty {
+              Divider()
+              Menu(L("恢复监控", "Restore monitoring")) {
+                ForEach(stopped) { agent in
+                  Button(agent.name) { model.add(agent) }
+                }
               }
             }
-          }
-        } label: {
-          Image(systemName: "plus")
-        }.menuStyle(.borderlessButton).fixedSize().disabled(model.busy)
+          } label: {
+            Image(systemName: "plus")
+          }.menuStyle(.borderlessButton).fixedSize().disabled(model.busy)
+        }
       }.padding(.horizontal, 10).padding(.vertical, 17)
       Text(L("合计  ", "Total  ") + bytes(model.total)).font(.headline).monospacedDigit().padding(
         .horizontal, 18)
@@ -66,7 +76,7 @@ struct Sidebar: View {
             let size = model.data[a.id]?.size ?? 0
             let level = DiskSignal.level(size, model.delta(a.id,24))
             Button {
-              model.selection = a.id
+              if !editingMonitors { model.selection = a.id }
             } label: {
               HStack(spacing: 10) {
                 AppGlyph(a: a)
@@ -82,12 +92,26 @@ struct Sidebar: View {
                     }
                   }.foregroundStyle(.secondary)
                 }
-              }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+              }.padding(.trailing, editingMonitors ? 21 : 0).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                   model.selection == a.id ? sea.opacity(0.14) : Color.clear,
                   in: RoundedRectangle(cornerRadius: 11)
                 ).contentShape(Rectangle())
             }.buttonStyle(.plain)
+              .overlay(alignment: .topTrailing) {
+                if editingMonitors {
+                  Button { model.removeMonitor(a.id) } label: {
+                    Image(systemName: "xmark.circle.fill")
+                      .font(.system(size: 17, weight: .semibold))
+                      .symbolRenderingMode(.palette).foregroundStyle(.white, .red)
+                      .frame(width: 28, height: 28).contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain).disabled(model.busy)
+                  .help(L("停止监控 ", "Stop monitoring ") + a.name)
+                  .accessibilityLabel(L("停止监控 ", "Stop monitoring ") + a.name)
+                  .accessibilityIdentifier("monitors.stop." + a.id)
+                }
+              }
               .contextMenu {
                 Button(L("停止监控", "Stop monitoring")) { model.removeMonitor(a.id) }
                   .disabled(model.busy)
@@ -124,6 +148,10 @@ struct Sidebar: View {
         }.buttonStyle(.plain).disabled(model.busy).help(L("重新扫描", "Rescan"))
       }.padding(16)
     }.frame(width: 230).background(.regularMaterial)
+      .onChange(of: model.prefs.agents.isEmpty) { _, empty in
+        if empty { editingMonitors = false }
+      }
+      .onDisappear { editingMonitors = false }
   }
 }
 struct Metric: View {

@@ -18,7 +18,7 @@ try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.2.4'
+$sweepVersion = '1.2.5'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
@@ -41,6 +41,12 @@ $list.HideSelection = $false
 [void]$list.Columns.Add('Agent',180)
 [void]$list.Columns.Add((Get-SweepText '大小 (MB)' 'Size (MB)'),135)
 [void]$list.Columns.Add((Get-SweepText '双击打开文件夹' 'Double-click to open folder'),680)
+# Keep the existing subitem indices stable for size, path and modification time.
+$script:editingMonitors = $false
+$stopColumn = $list.Columns.Add('', 0)
+$stopColumn.TextAlign = 'Center'
+$stopColumn.DisplayIndex = 1
+
 $trendPanel = New-Object System.Windows.Forms.Panel
 $trendPanel.Dock = 'Bottom'
 $trendPanel.Height = 86
@@ -174,7 +180,9 @@ function Show-SweepFolders {
         [void]$entry.SubItems.Add('…')
         [void]$entry.SubItems.Add($r.Path)
         $entry.Tag = $r.Path
+        [void]$entry.SubItems.Add('×')
     }
+    if (!$list.Items.Count) { Set-MonitorEditing $false }
     $script:usedByAgent = @{}
     if (!$roots.Count) { $trendLabel.Text = Get-SweepText '暂无监控项' 'No monitors' }
     $script:folderBytes = @{}
@@ -406,12 +414,22 @@ Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
     }
     $dialog.Dispose()
 }
-Add-SweepButton (Get-SweepText '停止监控' 'Stop monitoring') {
-    if ($list.SelectedItems.Count -ne 1) {
-        [void][Windows.Forms.MessageBox]::Show((Get-SweepText '请先选择监控项。' 'Select a monitor first.'), 'PineJetty')
-        return
-    }
-    $selected = $list.SelectedItems[0]
+$editMonitors = New-Object Windows.Forms.Button
+$editMonitors.AutoSize = $true
+$bar.Controls.Add($editMonitors)
+function Set-MonitorEditing([bool]$active) {
+    $script:editingMonitors = $active
+    $editMonitors.Text = if ($active) { Get-SweepText '完成' 'Done' } else { Get-SweepText '− 编辑' '− Edit' }
+    $stopColumn.Width = if ($active) { 36 } else { 0 }
+}
+Set-MonitorEditing $false
+$editMonitors.Add_Click({ Set-MonitorEditing (!$script:editingMonitors) })
+$list.Add_MouseClick({
+    param($sender, $e)
+    if (!$script:editingMonitors -or $e.Button -ne 'Left') { return }
+    $hit = $sender.HitTest($e.Location)
+    $selected = $hit.Item
+    if (!$selected -or $hit.SubItem -ne $selected.SubItems[$stopColumn.Index]) { return }
     $group = Get-MonitorGroup $selected.Text
     $folder = [string]$selected.Tag
     $isFolder = $group -eq (Get-SweepText '自选目录' 'Custom')
@@ -424,7 +442,7 @@ Add-SweepButton (Get-SweepText '停止监控' 'Stop monitoring') {
     } else {
         Set-StoppedAgents ($script:stoppedAgents + $group)
     }
-}
+})
 Add-SweepButton (Get-SweepText '恢复监控' 'Restore monitoring') {
     if (!$script:stoppedAgents.Count) {
         [void][Windows.Forms.MessageBox]::Show((Get-SweepText '暂无已停止的应用。自选目录请通过“添加目录”恢复。' 'No stopped apps. Use Add folder for custom folders.'), 'PineJetty')
@@ -442,7 +460,7 @@ Add-SweepButton (Get-SweepText '恢复监控' 'Restore monitoring') {
     $menu.Show([Windows.Forms.Cursor]::Position)
 }
 Add-SweepButton (Get-SweepText '打开文件夹' 'Open folder') { Open-SweepFolder }
-$list.Add_DoubleClick({ Open-SweepFolder })
+$list.Add_DoubleClick({ if (!$script:editingMonitors) { Open-SweepFolder } })
 # Process small batches to keep the window responsive. Never traverse junctions.
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 40

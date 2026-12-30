@@ -1,3 +1,13 @@
+# PineJetty 1.2.5 (build 21) · 2026-12-30
+
+Mac 缓存监控中，点击「−」进入编辑模式，点任意卡片右上角的「×」并确认即可停止监控。可以连续移除多项，点「完成」退出。通过「＋ → 恢复监控」重新加入。不会删除文件或断开任务回调。
+
+In Storage on Mac, click − to edit the list. Click × in the top-right corner of any card and confirm. Remove more monitors or click Done. Use + → Restore monitoring to add them back. Files and task hooks stay intact.
+
+Windows 在缓存监控页点击「− 编辑」，再点对应行的「×」并确认。点「完成」退出。通过「恢复监控」重新加入应用，自选目录用「添加目录」重新加入。
+
+On Windows, click − Edit in Storage and use × on a row to stop monitoring the app or custom folder. Click Done to exit. Use Restore monitoring for apps and Add folder for custom folders.
+
 # PineJetty 1.2.4 (build 20) · 2026-12-30
 
 Mac 缓存监控中，选中应用或目录后点击左上角的「−」，也可以右键选择「停止监控」。内置项也能移除，重启后仍生效。通过「＋ → 恢复监控」重新加入。停止监控不会删除文件或断开任务回调。
