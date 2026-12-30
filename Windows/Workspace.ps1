@@ -1109,7 +1109,7 @@ function Show-DeepReview {
             & $updateDeepSel
             [void][Windows.Forms.MessageBox]::Show(((Get-SweepText '已安全移入回收站 {0} 项，并生成 restore.json 还原清单。' 'Safely moved {0} items to the Recycle Bin with restore.json.') -f $res.Moved), 'PineJetty')
         } catch {
-            [void][Windows.Forms.MessageBox]::Show(((Get-SweepText '清理已中止（未造成永久删除）：' 'Cleanup aborted safely: ') + $_.Exception.Message), 'PineJetty', 'OK', 'Error')
+            [void][Windows.Forms.MessageBox]::Show(((Get-SweepText '清理未完成。' 'Cleanup incomplete. ') + $_.Exception.Message), 'PineJetty', 'OK', 'Error')
         } finally {
             $state.busy = $false
             $btnClean.Enabled = $true

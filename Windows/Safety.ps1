@@ -10,7 +10,7 @@ $script:SweepCommonExtensions = @(
 function Get-SweepNormalizedPath {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
-    $replaced = $Path.Trim() -replace '/', '\'
+    $replaced = $Path.Trim().Replace('/', [IO.Path]::DirectorySeparatorChar)
     try {
         $full = [IO.Path]::GetFullPath($replaced)
     } catch {
@@ -358,13 +358,6 @@ function Invoke-SweepDeepCleanupBatch {
             $destParent = Join-Path $staging $relDir
             [void][IO.Directory]::CreateDirectory($destParent)
             $dest = Join-Path $destParent $leaf
-            $attrs = [IO.File]::GetAttributes($v.path)
-            if ($attrs -band [IO.FileAttributes]::Directory) {
-                [IO.Directory]::Move($v.path, $dest)
-            } else {
-                [IO.File]::Move($v.path, $dest)
-            }
-            $movedPairs.Add([pscustomobject]@{ original = $v.path; staged = $dest; isDir = [bool]($attrs -band [IO.FileAttributes]::Directory) })
             $manifestItems.Add([pscustomobject]@{
                 original = $v.path
                 relative = (Join-Path $relDir $leaf)
@@ -381,6 +374,18 @@ function Invoke-SweepDeepCleanupBatch {
         $manifestPath = Join-Path $staging 'restore.json'
         $utf8NoBom = New-Object Text.UTF8Encoding($false)
         [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 6), $utf8NoBom)
+        # Persist all original paths before the first move, even if a later move fails.
+        foreach ($entry in $manifestItems) {
+            $dest = Join-Path $staging $entry.relative
+            if (!(Test-SweepSafePath $entry.original)) { throw 'Source path changed.' }
+            $attrs = [IO.File]::GetAttributes($entry.original)
+            if ($attrs -band [IO.FileAttributes]::Directory) {
+                [IO.Directory]::Move($entry.original, $dest)
+            } else {
+                [IO.File]::Move($entry.original, $dest)
+            }
+            $movedPairs.Add([pscustomobject]@{ original = $entry.original; staged = $dest; isDir = [bool]($attrs -band [IO.FileAttributes]::Directory) })
+        }
         [void](Move-SweepToRecycleBin -Path $staging -AllowVerifiedDeepReview -RecycleHandler $RecycleHandler)
         return [pscustomobject]@{
             Moved        = $manifestItems.Count
@@ -389,7 +394,9 @@ function Invoke-SweepDeepCleanupBatch {
             Items        = $manifestItems.ToArray()
         }
     } catch {
-        # Roll back any items already moved into staging before surfacing the error
+        $failure = $_
+        $incomplete = $false
+        # A new file may occupy the original location. Never overwrite it or discard a staged copy.
         for ($i = $movedPairs.Count - 1; $i -ge 0; $i--) {
             $pair = $movedPairs[$i]
             try {
@@ -402,12 +409,27 @@ function Invoke-SweepDeepCleanupBatch {
                         [IO.File]::Move($pair.staged, $pair.original)
                     }
                 }
-            } catch { }
+                if ([IO.File]::Exists($pair.staged) -or [IO.Directory]::Exists($pair.staged)) {
+                    $incomplete = $true
+                }
+            } catch { $incomplete = $true }
         }
+        if ($incomplete) {
+            $hint = if ([Globalization.CultureInfo]::CurrentUICulture.Name.StartsWith('zh')) {
+                '有项目未能放回。请保留以下目录并按 restore.json 核对恢复'
+            } else { 'Some items could not be restored. Keep this folder and check restore.json' }
+            throw "$hint — $staging ($($failure.Exception.Message))"
+        }
+        # Remove only our own empty folders. Never recursively delete staging on failure.
         try {
-            if ([IO.Directory]::Exists($staging)) { [IO.Directory]::Delete($staging, $true) }
+            foreach ($entry in $manifestItems) {
+                $dir = [IO.Path]::GetDirectoryName((Join-Path $staging $entry.relative))
+                [IO.Directory]::Delete($dir, $false)
+            }
+            [IO.File]::Delete((Join-Path $staging 'restore.json'))
+            [IO.Directory]::Delete($staging, $false)
         } catch { }
-        throw
+        throw $failure
     }
 }
 

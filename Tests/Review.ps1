@@ -137,6 +137,34 @@ try {
     if (![IO.File]::Exists($deepRes.ManifestPath)) { throw 'Missing restore.json manifest' }
     $manifest = [IO.File]::ReadAllText($deepRes.ManifestPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
     if ($manifest.items.Count -ne 1 -or $manifest.items[0].original -ne (Get-SweepNormalizedPath $sampleFile)) { throw 'restore.json content mismatch' }
+
+    # Failed recycling must restore originals or preserve both versions for manual recovery.
+    $rollbackFile = Join-Path $cacheDir 'retry.tmp'
+    $candidate = [pscustomobject]@{ path=$rollbackFile; kind='cache'; stamp='r1'; size=3 }
+    $group = [pscustomobject]@{ app='Demo'; kind='cache'; root=$cacheDir; entries=@($candidate) }
+    foreach ($collision in @($false, $true)) {
+        [IO.File]::WriteAllText($rollbackFile, 'old')
+        $script:pendingFolder = ''
+        $reason = ''
+        try {
+            [void](Invoke-SweepDeepCleanupBatch -Items @($candidate) -FreshGroups @($group) -BatchRoot $tmpRoot -RecycleHandler {
+                param($p)
+                $script:pendingFolder = $p
+                if ($collision) { [IO.File]::WriteAllText($rollbackFile, 'new') }
+                throw 'Simulated recycle failure'
+            })
+        } catch { $reason = $_.Exception.Message }
+        if (!$script:pendingFolder -or $reason -notlike '*Simulated recycle failure*') { throw "Expected recycle failure: $reason" }
+        if (!$collision) {
+            if ([IO.File]::ReadAllText($rollbackFile) -ne 'old' -or [IO.Directory]::Exists($script:pendingFolder)) { throw 'Rollback failed' }
+        } else {
+            if (!$reason.Contains($script:pendingFolder)) { throw 'Missing recovery location' }
+            $map = [IO.File]::ReadAllText((Join-Path $script:pendingFolder 'restore.json')) | ConvertFrom-Json
+            $prior = Join-Path $script:pendingFolder $map.items[0].relative
+            if ([IO.File]::ReadAllText($rollbackFile) -ne 'new' -or [IO.File]::ReadAllText($prior) -ne 'old') { throw 'Rollback collision lost data' }
+        }
+    }
+    'PASS recycle failure, automatic rollback and same-name conflict recovery'
 } finally {
     if ([IO.Directory]::Exists($tmpRoot)) { [IO.Directory]::Delete($tmpRoot, $true) }
 }

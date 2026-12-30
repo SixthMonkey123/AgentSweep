@@ -1,4 +1,4 @@
-# PineJetty 1.3.1
+# PineJetty 1.3.2
 
 Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2. See LicenseNotices.txt for the runtime dependencies.
 

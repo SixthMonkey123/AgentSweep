@@ -22,7 +22,7 @@ try { . (Join-Path $PSScriptRoot 'MonitorRuntime.ps1') } catch {
     exit 1
 }
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.3.1'
+$sweepVersion = '1.3.2'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
