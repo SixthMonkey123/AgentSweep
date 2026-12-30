@@ -54,28 +54,11 @@ final class Model: ObservableObject {
   var current: Report { data[selection] ?? Report() }
   init() {
     if let raw = try? Data(contentsOf: storeURL),
-      let p = try? JSONDecoder().decode(Prefs.self, from: raw), !p.agents.isEmpty
+      let p = try? JSONDecoder().decode(Prefs.self, from: raw)
     {
       prefs = p
-      // Membership and locations of writable targets are compiled in.
-      prefs.agents = defaults.map { canonical in
-        var current = canonical
-        if let old = p.agents.first(where: { $0.id == canonical.id }) {
-          current.limit = min(500, max(1, old.limit))
-          current.mode =
-            canonical.id == workspaceCacheID
-            ? 0
-            : ((0...2).contains(old.mode) && canonical.id != shared
-              ? old.mode : (old.mode == 0 ? 0 : 1))
-          current.extra = old.extra
-        }
-        return current
-      }
-      var ids = Set(defaults.map(\.id))
-      for var other in p.agents where !other.builtIn && ids.insert(other.id).inserted {
-        other.mode = 0
-        prefs.agents.append(other)
-      }
+      prefs.normalizeMonitors()
+      selection = prefs.agents.first?.id ?? ""
     }
     login = SMAppService.mainApp.status == .enabled
   }
@@ -134,16 +117,17 @@ final class Model: ObservableObject {
     if (dirty && since >= 45) || since >= Double(prefs.interval * 60) { refresh() }
   }
   func observe() {
+    let slides = prefs.agents.contains { $0.id == shared }
+    let observeTemp = slides && (!isDir(slideRoot) || !isDir(snapshotRoot))
     let paths = Set(
       data.values.flatMap { $0.rows.map { $0.root.path } } + [
-        "/Applications", home + "/Applications", slideRoot, snapshotRoot,
-      ]
+        "/Applications", home + "/Applications",
+      ] + (slides ? [slideRoot, snapshotRoot] : []) + (observeTemp ? [tempRoot] : [])
     ).filter { isDir($0) }.sorted()
     guard paths != watched else { return }
     stream?.stop()
     watched = paths
-    let observeTemp = !isDir(slideRoot) || !isDir(snapshotRoot)
-    stream = FileActivityMonitor(paths: paths + (observeTemp ? [tempRoot] : [])) {
+    stream = FileActivityMonitor(paths: paths) {
       [weak self] changes in
       if changes.contains(where: {
         !$0.hasPrefix(tempRoot + "/") || $0.hasPrefix(slideRoot) || $0.hasPrefix(snapshotRoot)
@@ -165,7 +149,7 @@ final class Model: ObservableObject {
     busy = true
     dirty = false
     let agents = prefs.agents
-    let blocked = Set(agents.map(\.id) + prefs.ignored)
+    let blocked = prefs.blockedIDs.union(agents.map(\.id))
     let discovery = prefs.discovery
     let staleDays = prefs.effectiveStaleDays
     let due = Date().timeIntervalSince(deepDate) >= 600
@@ -182,7 +166,7 @@ final class Model: ObservableObject {
         self.data = result
         self.free = free
         self.newApps = found.filter {
-          !self.prefs.ignored.contains($0.id) && !self.prefs.agents.map(\.id).contains($0.id)
+          !self.prefs.blockedIDs.contains($0.id) && !self.prefs.agents.map(\.id).contains($0.id)
         }
         self.last = Date()
         self.busy = false
@@ -372,10 +356,10 @@ final class Model: ObservableObject {
     }
   }
   func add(_ a: Agent) {
-    if !prefs.agents.contains(where: { $0.id == a.id }) { prefs.agents.append(a) }
+    prefs.monitor(a)
     newApps.removeAll { $0.id == a.id }
     selection = a.id
-    banner = L("已加入 \(a.name) · 自定义项目仅监控", "Added \(a.name) · Monitor only")
+    banner = L("已加入 \(a.name)", "Added \(a.name)")
     save()
     dirty = true
     refresh()
@@ -413,7 +397,7 @@ final class Model: ObservableObject {
           ))
         return
       }
-      if active.id == shared {
+      if prefs.agents.isEmpty || active.id == shared {
         add(
           Agent(
             id: UUID().uuidString, name: url(path).lastPathComponent, mode: 0, extra: [path],
@@ -424,13 +408,21 @@ final class Model: ObservableObject {
       }
     }
   }
-  func removeSelected() {
-    let a = active
-    guard !a.builtIn else { return }
-    prefs.ignored.append(a.id)
-    selection = shared
-    prefs.agents.removeAll { $0.id == a.id }
-    prefs.history[a.id] = nil
+  func removeMonitor(_ id: String) {
+    guard !busy, let agent = prefs.agents.first(where: { $0.id == id }) else { return }
+    guard ask(L("停止监控“\(agent.name)”？", "Stop monitoring “\(agent.name)”?"),
+      L("只移出缓存监控列表，不会删除文件。可从 ＋ 菜单恢复监控。",
+        "No files will be deleted. Restore monitoring from the + menu."),
+      [L("取消", "Cancel"), L("停止监控", "Stop monitoring")]) == 1, !busy else { return }
+    prefs.stopMonitoring(id)
+    if selection == id { selection = prefs.agents.first?.id ?? "" }
+    data[id] = nil
+    running.remove(id)
+    pending.remove(id)
+    lastAutomatic[id] = nil
+    banner = ""
+    status?(bytes(total))
+    observe()
     save()
     refresh()
   }

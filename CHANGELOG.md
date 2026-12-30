@@ -1,3 +1,13 @@
+# PineJetty 1.2.4 (build 20) · 2026-12-30
+
+Mac 缓存监控中，选中应用或目录后点击左上角的「−」，也可以右键选择「停止监控」。内置项也能移除，重启后仍生效。通过「＋ → 恢复监控」重新加入。停止监控不会删除文件或断开任务回调。
+
+In Storage on Mac, select an app or folder and click −, or right-click and choose Stop monitoring. Built-in monitors can also be removed. Use + → Restore monitoring to add them back. Changes survive restarts and leave files and task hooks intact.
+
+Windows 可选中一行，点击「停止监控」移出该应用的全部监控目录，再从「恢复监控」选回。自选目录单独移除，可通过「添加目录」重新加入。
+
+On Windows, select a row and click Stop monitoring to remove the app’s folders. Use Restore monitoring to bring it back. Custom folders are removed individually and can be added again with Add folder.
+
 # 青松坞 PineJetty 1.2.3 by TidyDock Lab · 2026-12-30
 
 把实测有效的日常缓存、历史更新包、过程备份与长期未用本地大模型清理规则直接内置进「审查清理项」与「深度清理」，继续适用源码可见许可 **`PJ-1.2`**（**仅个人非商用免费**，一切商用、企业内部使用、分发、转售、嵌入与托管须先在[授权申请页](https://www.tidydocklab.com/register/)申请并获取 1 年期离线授权码）：

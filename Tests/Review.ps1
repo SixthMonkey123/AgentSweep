@@ -145,6 +145,20 @@ try {
 $viewer = Get-Content -Raw Windows/PineJetty.ps1
 $start = $viewer.IndexOf('function Add-SweepRoot')
 Invoke-Expression $viewer.Substring($start, $viewer.IndexOf('function Show-SweepFolders') - $start)
+# Stop and restore the last monitor without touching real user preferences.
+if ((Get-MonitorGroup '.workbuddy') -ne 'WorkBuddy' -or
+    (Get-MonitorGroup '.codex') -ne 'Codex' -or
+    (Get-MonitorGroup 'WorkBuddy PPT') -eq 'WorkBuddy') { throw 'Monitor groups' }
+function Show-SweepFolders {}
+$script:monitorFile = [IO.Path]::GetTempFileName()
+try {
+    Set-StoppedAgents @('WorkBuddy','Codex')
+    if ([IO.File]::ReadAllLines($script:monitorFile).Length -ne 2) { throw 'Stop monitoring' }
+    Set-StoppedAgents @()
+    if ($script:stoppedAgents.Count -or [IO.File]::ReadAllLines($script:monitorFile).Length) { throw 'Restore monitoring' }
+} finally {
+    [IO.File]::Delete($script:monitorFile)
+}
 $roots = [Collections.Generic.List[object]]::new()
 $fakeProfile = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 try {

@@ -1,16 +1,18 @@
 # 青松坞 PineJetty
 
+Mac 缓存监控中，选中应用或目录后点击左上角的「−」，也可以右键选择「停止监控」。内置项也能移除，重启后仍生效。通过「＋ → 恢复监控」重新加入。停止监控不会删除文件或断开任务回调。
+
 **找出哪个 AI 应用正在占满硬盘，点进目录看清内容，再决定保留什么。**
 
 [English](README.md) · [清理与恢复](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。PineJetty 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
-## PineJetty 1.2.3
+## PineJetty 1.2.4
 
 本版本采用**源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）**。**仅个人非商用免费**；企业内部办公、研发、团队部署、个人接单、制作收费客户成果等**一切商用行为，以及任何形式的分发、转售、嵌入集成与托管服务，未经许可方知情审批与付费授权一律禁止**。请先前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后获取 **1 年期** 离线授权码并在两端粘贴验证。详见[使用许可](LICENSE)。
 
-[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.2.3) · [Historical licenses / 历史授权](NOTICE.md)
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.2.4) · [Historical licenses / 历史授权](NOTICE.md)
 
 从 AgentSweep 升级前，请先停用旧版回调并退出旧程序。安装 PineJetty 后再接入。保留原设置目录。旧版和新版不要同时运行。
 

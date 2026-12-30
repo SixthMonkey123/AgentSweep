@@ -34,13 +34,26 @@ struct Sidebar: View {
         Image(systemName: "internaldrive.fill").font(.title2).foregroundStyle(sea)
         Text(L("青松坞 PineJetty", "PineJetty")).font(.title3.bold())
         Spacer()
+        Button { model.removeMonitor(model.selection) } label: {
+          Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+        }.buttonStyle(.plain).disabled(model.busy || model.prefs.agents.isEmpty)
+          .help(L("停止监控所选项目", "Stop monitoring selection"))
+          .accessibilityLabel(L("停止监控所选项目", "Stop monitoring selection"))
         Menu {
           Button(L("添加应用…", "Add app…")) { model.choose(true) }
           Button(L("添加监控目录…", "Watch folder…")) { model.choose(false) }
+          if let stopped = model.prefs.stopped, !stopped.isEmpty {
+            Divider()
+            Menu(L("恢复监控", "Restore monitoring")) {
+              ForEach(stopped) { agent in
+                Button(agent.name) { model.add(agent) }
+              }
+            }
+          }
         } label: {
           Image(systemName: "plus")
         }.menuStyle(.borderlessButton).fixedSize().disabled(model.busy)
-      }.padding(17)
+      }.padding(.horizontal, 10).padding(.vertical, 17)
       Text(L("合计  ", "Total  ") + bytes(model.total)).font(.headline).monospacedDigit().padding(
         .horizontal, 18)
       Text(L("磁盘可用  ", "Free  ") + (model.free < 0 ? "—" : bytes(model.free))).foregroundStyle(
@@ -75,6 +88,10 @@ struct Sidebar: View {
                   in: RoundedRectangle(cornerRadius: 11)
                 ).contentShape(Rectangle())
             }.buttonStyle(.plain)
+              .contextMenu {
+                Button(L("停止监控", "Stop monitoring")) { model.removeMonitor(a.id) }
+                  .disabled(model.busy)
+              }
           }
         }.padding(.horizontal, 8)
       }
@@ -126,6 +143,21 @@ struct Dashboard: View {
     HStack(spacing: 0) {
       Sidebar(model: m)
       Divider()
+      if m.prefs.agents.isEmpty {
+        ContentUnavailableView(L("暂无监控项目", "No monitors"), systemImage: "internaldrive",
+          description: Text(L("点击左上角的 ＋ 添加或恢复监控。", "Use + to add or restore a monitor.")))
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        details
+      }
+    }
+    .sheet(isPresented: $m.deepOpen, onDismiss: { m.refresh() }) { DeepReviewSheet(m:m) }
+    .sheet(isPresented: $m.settings) { PreferencesView(m: m) }
+    .sheet(isPresented: Binding(get: { m.reviewID != nil }, set: { if !$0 { m.reviewID = nil } })) {
+      Review(m: m)
+    }
+  }
+  var details: some View {
       VStack(alignment: .leading, spacing: 16) {
         top
         let day = m.delta(m.selection,24)
@@ -179,12 +211,6 @@ struct Dashboard: View {
         bottom
       }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity).background(
         Color(nsColor: .windowBackgroundColor))
-    }
-    .sheet(isPresented: $m.deepOpen, onDismiss: { m.refresh() }) { DeepReviewSheet(m:m) }
-    .sheet(isPresented: $m.settings) { PreferencesView(m: m) }
-    .sheet(isPresented: Binding(get: { m.reviewID != nil }, set: { if !$0 { m.reviewID = nil } })) {
-      Review(m: m)
-    }
   }
   var top: some View {
     HStack {
@@ -205,7 +231,7 @@ struct Dashboard: View {
           m.selection == shared
             ? L("单独监控目录…", "Watch folder separately…") : L("为此应用添加目录…", "Add folder to app…")
         ) { m.choose(false) }
-        if !m.active.builtIn { Button(L("移出监控列表", "Stop monitoring")) { m.removeSelected() } }
+        Button(L("停止监控", "Stop monitoring")) { m.removeMonitor(m.selection) }
         ForEach(m.active.extra, id: \.self) { p in
           Button(L("取消监控 ", "Stop watching ") + url(p).lastPathComponent) {
             m.change { $0.extra.removeAll { $0 == p } }

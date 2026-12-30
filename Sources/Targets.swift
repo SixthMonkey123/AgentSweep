@@ -64,6 +64,56 @@ struct Sample: Codable {
 struct Prefs: Codable {
   var agents = defaults
   var ignored: [String] = []
+  // Optional for settings written before users could stop built-in monitors.
+  var stopped: [Agent]?
+  var blockedIDs: Set<String> { Set(ignored + (stopped ?? []).map(\.id)) }
+
+  mutating func stopMonitoring(_ id: String) {
+    guard let index = agents.firstIndex(where: { $0.id == id }) else { return }
+    let agent = agents.remove(at: index)
+    stopped = (stopped ?? []).filter { $0.id != id } + [agent]
+    history[id] = nil
+    snooze["exit" + id] = nil
+  }
+
+  mutating func monitor(_ agent: Agent) {
+    stopped?.removeAll { $0.id == agent.id }
+    ignored.removeAll { $0 == agent.id }
+    guard !agents.contains(where: { $0.id == agent.id }) else { return }
+    // Restore only compiled-in write rules. Never resume automatic cleanup.
+    var restored = defaults.first { $0.id == agent.id } ?? agent
+    if !defaults.contains(where: { $0.id == agent.id }) {
+      restored.builtIn = false
+      restored.mode = 0
+    }
+    restored.extra = agent.extra
+    restored.limit = min(500, max(1, agent.limit))
+    if agent.mode == 0 { restored.mode = 0 }
+    agents.append(restored)
+  }
+  mutating func normalizeMonitors() {
+    let saved = agents
+    let removed = Set((stopped ?? []).map(\.id))
+    // Membership and locations of writable targets are compiled in.
+    agents = defaults.filter { !removed.contains($0.id) }.map { canonical in
+      var current = canonical
+      if let old = saved.first(where: { $0.id == canonical.id }) {
+        current.limit = min(500, max(1, old.limit))
+        current.mode =
+          canonical.id == workspaceCacheID
+          ? 0
+          : ((0...2).contains(old.mode) && canonical.id != shared
+            ? old.mode : (old.mode == 0 ? 0 : 1))
+        current.extra = old.extra
+      }
+      return current
+    }
+    var ids = Set(defaults.map(\.id))
+    for var other in saved where !other.builtIn && !removed.contains(other.id) && ids.insert(other.id).inserted {
+      other.mode = 0
+      agents.append(other)
+    }
+  }
   var history = [String: [Sample]]()
   var log = [String]()
   var importedAssistant: Bool?

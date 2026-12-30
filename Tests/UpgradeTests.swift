@@ -1,7 +1,37 @@
 import Foundation
 
 @main struct UpgradeTests {
+  static func checkMonitoring() throws {
+    func restart(_ settings: Prefs) throws -> Prefs {
+      var restored = try JSONDecoder().decode(Prefs.self, from: JSONEncoder().encode(settings))
+      restored.normalizeMonitors()
+      return restored
+    }
+    var prefs = try restart(Prefs())
+    let custom = Agent(id: "custom.monitor", name: "Folder", mode: 0, extra: ["/test"], builtIn: false)
+    prefs.monitor(custom)
+    prefs.stopMonitoring(shared)
+    prefs = try restart(prefs)
+    precondition(!prefs.agents.contains { $0.id == shared } && prefs.blockedIDs.contains(shared))
+    precondition(prefs.agents.first?.id == workspaceCacheID)
+    for agent in prefs.agents { prefs.stopMonitoring(agent.id) }
+    prefs = try restart(prefs)
+    precondition(prefs.agents.isEmpty && prefs.blockedIDs.contains(custom.id))
+    for agent in prefs.stopped ?? [] { prefs.monitor(agent) }
+    prefs.monitor(custom)
+    prefs = try restart(prefs)
+    precondition(prefs.agents.count == defaults.count + 1 && prefs.blockedIDs.isEmpty)
+    precondition(prefs.agents.last?.extra == custom.extra)
+    var old = defaults[2]
+    old.mode = 2
+    prefs.stopMonitoring(old.id)
+    prefs.monitor(old)
+    precondition(prefs.agents.last?.mode == 1)
+    print("PASS stopping and restoring built-ins, custom monitors, empty list and restart")
+  }
+
   static func main() throws {
+    try checkMonitoring()
     let sandbox = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: sandbox) }
     let profile = sandbox.resolvingSymlinksInPath().appendingPathComponent("session")

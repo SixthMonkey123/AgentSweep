@@ -18,7 +18,7 @@ try {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object System.Windows.Forms.Form
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.2.3'
+$sweepVersion = '1.2.4'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
@@ -29,6 +29,8 @@ $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI',9.5)
 $bar = New-Object System.Windows.Forms.FlowLayoutPanel
 $bar.Dock = 'Top'
 $bar.Height = 52
+$bar.AutoSize = $true
+$bar.AutoSizeMode = 'GrowAndShrink'
 $bar.Padding = New-Object System.Windows.Forms.Padding(6)
 $list = New-Object System.Windows.Forms.ListView
 $list.Dock = 'Fill'
@@ -92,6 +94,44 @@ function Add-SweepBrowserCaches([string]$AgentName,[string]$ProfilePath) {
         }
     }
 }
+# Filter whole applications after resolving overlapping roots. Keep the
+# underlying paths out of the preference file; custom folders are session-only.
+$script:monitorFile = Join-Path $env:LOCALAPPDATA 'PineJetty\stopped-monitors.txt'
+$script:stoppedAgents = @()
+if ([IO.File]::Exists($script:monitorFile)) {
+    try { $script:stoppedAgents = @([IO.File]::ReadAllLines($script:monitorFile)) }
+    catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'PineJetty') }
+}
+function Get-MonitorGroup([string]$agent) {
+    $name = $agent -replace ' · (直属文件|Files only)$',''
+    switch ($name) {
+        '.workbuddy' { return 'WorkBuddy' }
+        'WorkBuddy 国内版' { return 'WorkBuddy' }
+        '.workbuddy-ai' { return 'WorkBuddy AI' }
+        'WorkBuddy 国际版' { return 'WorkBuddy AI' }
+        '.codex' { return 'Codex' }
+        'Codex / ChatGPT' { return 'Codex' }
+        '豆包' { return 'Doubao' }
+        '.gemini\antigravity' { return 'Antigravity' }
+        'Antigravity IDE' { return 'Antigravity' }
+        '@deepseek-ai\dsh-desktop' { return 'DeepSeek Harness' }
+        '.deepseek' { return 'DeepSeek Harness' }
+        '.claude' { return 'Claude' }
+        '.cursor' { return 'Cursor' }
+        '.windsurf' { return 'Windsurf' }
+        default { return $name }
+    }
+}
+function Set-StoppedAgents([string[]]$names) {
+    try {
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($script:monitorFile))
+        [IO.File]::WriteAllLines($script:monitorFile, $names)
+        $script:stoppedAgents = @($names)
+    } catch {
+        [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'PineJetty')
+    }
+    Show-SweepFolders
+}
 function Show-SweepFolders {
     $list.Items.Clear()
     $roots.Clear()
@@ -124,6 +164,11 @@ function Show-SweepFolders {
         if (Test-SweepDirectory $codex) { Add-SweepBrowserCaches 'Codex' (Join-Path $codex 'Default') }
     }
     foreach ($dir in $custom) { Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir }
+    for ($i = $roots.Count - 1; $i -ge 0; $i--) {
+        if ($script:stoppedAgents -contains (Get-MonitorGroup $roots[$i].Agent)) {
+            $roots.RemoveAt($i)
+        }
+    }
     foreach ($r in $roots) {
         $entry = $list.Items.Add($r.Agent)
         [void]$entry.SubItems.Add('…')
@@ -131,6 +176,7 @@ function Show-SweepFolders {
         $entry.Tag = $r.Path
     }
     $script:usedByAgent = @{}
+    if (!$roots.Count) { $trendLabel.Text = Get-SweepText '暂无监控项' 'No monitors' }
     $script:folderBytes = @{}
     $script:index = 0
     $script:pending = $null
@@ -355,10 +401,45 @@ Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
     $dialog.ShowNewFolderButton = $false
     if ($dialog.ShowDialog() -eq 'OK') {
-        $custom.Add($dialog.SelectedPath)
+        if ($custom -notcontains $dialog.SelectedPath) { $custom.Add($dialog.SelectedPath) }
         Show-SweepFolders
     }
     $dialog.Dispose()
+}
+Add-SweepButton (Get-SweepText '停止监控' 'Stop monitoring') {
+    if ($list.SelectedItems.Count -ne 1) {
+        [void][Windows.Forms.MessageBox]::Show((Get-SweepText '请先选择监控项。' 'Select a monitor first.'), 'PineJetty')
+        return
+    }
+    $selected = $list.SelectedItems[0]
+    $group = Get-MonitorGroup $selected.Text
+    $folder = [string]$selected.Tag
+    $isFolder = $group -eq (Get-SweepText '自选目录' 'Custom')
+    $label = if ($isFolder) { $folder } else { $group }
+    $question = Get-SweepText "停止监控 $label？不会删除文件。" "Stop monitoring $label? No files will be deleted."
+    if ([Windows.Forms.MessageBox]::Show($question, 'PineJetty', 'YesNo', 'Question', 'Button2') -ne 'Yes') { return }
+    if ($isFolder) {
+        [void]$custom.Remove($folder)
+        Show-SweepFolders
+    } else {
+        Set-StoppedAgents ($script:stoppedAgents + $group)
+    }
+}
+Add-SweepButton (Get-SweepText '恢复监控' 'Restore monitoring') {
+    if (!$script:stoppedAgents.Count) {
+        [void][Windows.Forms.MessageBox]::Show((Get-SweepText '暂无已停止的应用。自选目录请通过“添加目录”恢复。' 'No stopped apps. Use Add folder for custom folders.'), 'PineJetty')
+        return
+    }
+    $menu = New-Object Windows.Forms.ContextMenuStrip
+    foreach ($group in $script:stoppedAgents) {
+        $option = $menu.Items.Add($group)
+        $option.Tag = $group
+        $option.Add_Click({
+            $restore = $this.Tag
+            Set-StoppedAgents @($script:stoppedAgents | Where-Object { $_ -ne $restore })
+        })
+    }
+    $menu.Show([Windows.Forms.Cursor]::Position)
 }
 Add-SweepButton (Get-SweepText '打开文件夹' 'Open folder') { Open-SweepFolder }
 $list.Add_DoubleClick({ Open-SweepFolder })
