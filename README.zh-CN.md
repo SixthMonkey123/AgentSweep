@@ -1,12 +1,16 @@
 # 青松坞 PineJetty
 
+剪映专业版和 CapCut 可自动识别剪辑缓存、网页缓存、素材资源和日志，默认不统计草稿。新增目录仅监控，不参与常规清理。
+
+Windows 在「缓存监控 → 应用路径」选择或输入应用名，浏览并保存实际缓存目录，即可替换该应用的默认监控范围。支持其他本地盘。剪映可选含 User Data 的目录、User Data 本身或单独的 Cache。点「恢复默认」回到自动查找。设置按用户保存在本机，停止监控后仍保留。
+
 **找出哪个 AI 应用正在占满硬盘，点进目录看清内容，再决定保留什么。**
 
 [English](README.md) · [清理与恢复](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md)
 
 在一次实际使用中，编辑一份约 383 MB 的 PPT 产生了 80 个临时素材目录和 70 份快照，合计约 54 GiB。PineJetty 把这两类文件单独列出来，让你在空间用完之前发现异常。这是一次个案，每台电脑的占用和可释放空间都会不同。
 
-## PineJetty 1.3.2
+## PineJetty 1.3.3
 
 - **Windows 深度清理优化**。移动文件前先保存恢复清单。若回收失败且原位置已有同名文件，保留两份文件并提示暂存目录。
 - **占用提醒静默记录**。打开右上角的「占用增长日志」，按时间查看应用占用和增长提醒。收到新消息时，入口会显示一个小圆点。
@@ -23,7 +27,7 @@ Mac 缓存监控中，点击「−」进入编辑模式，连续点击多张卡�
 
 本版本采用**源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）**。**仅个人非商用免费**；企业内部办公、研发、团队部署、个人接单、制作收费客户成果等**一切商用行为，以及任何形式的分发、转售、嵌入集成与托管服务，未经许可方知情审批与付费授权一律禁止**。请先前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后获取 **1 年期** 离线授权码并在两端粘贴验证。详见[使用许可](LICENSE)。
 
-[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.2) · [许可与致谢](NOTICE.md)
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.3) · [许可与致谢](NOTICE.md)
 
 从 AgentSweep 升级前，请先停用旧版回调并退出旧程序。安装 PineJetty 后再接入。保留原设置目录。旧版和新版不要同时运行。
 

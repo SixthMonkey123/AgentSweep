@@ -22,7 +22,7 @@ try { . (Join-Path $PSScriptRoot 'MonitorRuntime.ps1') } catch {
     exit 1
 }
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.3.2'
+$sweepVersion = '1.3.3'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
@@ -75,11 +75,11 @@ $custom = [Collections.Generic.List[string]]::new()
 $roots = [Collections.Generic.List[object]]::new()
 $script:historySamples = @(Load-SweepHistory)
 $script:agentSizes = @{}
-function Add-SweepRoot([string]$AgentName,[string]$FolderPath) {
+function Add-SweepRoot([string]$AgentName,[string]$FolderPath,[switch]$WatchOnly) {
     if (![IO.Directory]::Exists($FolderPath)) { return }
     $full = [IO.Path]::GetFullPath($FolderPath)
     if ($roots.Path -contains $full) { return }
-    $roots.Add([pscustomobject]@{Agent=$AgentName;Path=$full})
+    $roots.Add([pscustomobject]@{Agent=$AgentName;Path=$full;WatchOnly=[bool]$WatchOnly})
 }
 function Test-SweepDirectory([string]$Path) {
     try {
@@ -109,7 +109,7 @@ function Add-SweepBrowserCaches([string]$AgentName,[string]$ProfilePath) {
     }
 }
 # Filter whole applications after resolving overlapping roots. Keep the
-# underlying paths out of the preference file; custom folders are session-only.
+# stopped list separate from per-app overrides; standalone folders are session-only.
 $script:monitorFile = Join-Path $env:LOCALAPPDATA 'PineJetty\stopped-monitors.txt'
 $script:stoppedAgents = @()
 if ([IO.File]::Exists($script:monitorFile)) {
@@ -119,6 +119,10 @@ if ([IO.File]::Exists($script:monitorFile)) {
 function Get-MonitorGroup([string]$agent) {
     $name = $agent -replace ' · (直属文件|Files only)$',''
     switch ($name) {
+        '剪映专业版' { return 'JianyingPro' }
+        '剪映' { return 'JianyingPro' }
+        'Jianying Pro' { return 'JianyingPro' }
+        'VideoFusion-macOS' { return 'JianyingPro' }
         '.workbuddy' { return 'WorkBuddy' }
         'WorkBuddy 国内版' { return 'WorkBuddy' }
         '.workbuddy-ai' { return 'WorkBuddy AI' }
@@ -146,6 +150,122 @@ function Set-StoppedAgents([string[]]$names, [switch]$Editing) {
     }
     if ($Editing) { Update-MonitorRows -Editing } else { Show-SweepFolders }
 }
+# A saved location replaces the app's ordinary roots, never its cleanup rules.
+function Test-AppLocation([string]$folder) {
+    try {
+        if (!$folder -or ![IO.Path]::IsPathRooted($folder) -or $folder.StartsWith('\\')) { return $false }
+        if ([IO.Path]::DirectorySeparatorChar -eq '\' -and $folder -notmatch '^[A-Za-z]:[\\/]') { return $false }
+        $dir = [IO.DirectoryInfo]::new($folder)
+        if (!$dir.Parent -or $dir.FullName.TrimEnd('\','/') -in @($env:USERPROFILE,$env:WINDIR,$env:APPDATA,$env:LOCALAPPDATA,$env:ProgramFiles,$env:ProgramData)) { return $false }
+        while ($dir) {
+            if (!(Test-SweepDirectory $dir.FullName)) { return $false }
+            $dir = $dir.Parent
+        }
+        return $true
+    } catch { return $false }
+}
+function Get-EditorLeaves([string]$base) {
+    if (!(Test-AppLocation $base)) { return }
+    foreach ($leaf in 'Cache','Log','Logs','Proxy','SupplysStore','CEF\Cache','CEF\Code Cache','CEF\GPUCache','CEF\GrShaderCache','CEF\GraphiteDawnCache','CEF\ShaderCache') {
+        $dir = Join-Path $base $leaf
+        if ((Test-SweepDirectory $dir) -and (Test-AppLocation $dir)) { [IO.Path]::GetFullPath($dir) }
+    }
+}
+function Get-EditorLocations([string]$appName) {
+    $bases = @($env:LOCALAPPDATA,$env:APPDATA,$env:ProgramFiles,${env:ProgramFiles(x86)},[Environment]::GetFolderPath('MyVideos'))
+    foreach ($parent in $bases) {
+        if (!$parent) { continue }
+        Join-Path $parent "$appName\User Data"
+    }
+    if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "Programs\$appName\User Data" }
+    if ([IO.Path]::DirectorySeparatorChar -ne '\') { return }
+    foreach ($uninstall in 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall') {
+        foreach ($entry in Get-ItemProperty -Path "$uninstall\*" -Name DisplayName,InstallLocation -ErrorAction SilentlyContinue) {
+            $pattern = if ($appName -eq 'JianyingPro') { '^(剪映专业版|Jianying ?Pro)(\s|$)' } else { '^CapCut(\s|$)' }
+            if ($entry.DisplayName -notmatch $pattern -or !(Test-AppLocation $entry.InstallLocation)) { continue }
+            Join-Path $entry.InstallLocation 'User Data'
+            $parent = [IO.Directory]::GetParent($entry.InstallLocation)
+            if ($parent -and $parent.Name -eq $appName) { Join-Path $parent.FullName 'User Data' }
+        }
+    }
+}
+function Add-EditorDefaults {
+    foreach ($product in 'JianyingPro','CapCut') {
+        $label = if ($product -eq 'JianyingPro') { Get-SweepText '剪映专业版' 'JianyingPro' } else { $product }
+        foreach ($base in (Get-EditorLocations $product | Sort-Object -Unique)) {
+            foreach ($leaf in Get-EditorLeaves $base) { Add-SweepRoot $label $leaf -WatchOnly }
+        }
+    }
+}
+function Read-AppPaths([string]$file) {
+    $paths = @{}
+    if ([IO.File]::Exists($file)) {
+        $saved = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($file)) -ErrorAction Stop
+        foreach ($item in $saved.entries) {
+            if ($item.name -and $item.path) { $paths[[string]$item.name] = [string]$item.path }
+        }
+    }
+    return $paths
+}
+function Write-AppPaths([string]$file,[hashtable]$paths) {
+    $entries = @(foreach ($name in $paths.Keys) { @{name=$name;path=$paths[$name]} })
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+    $tempFile = $file + '.' + [guid]::NewGuid().ToString('N')
+    try {
+        [IO.File]::WriteAllText($tempFile,(ConvertTo-Json -InputObject @{entries=$entries} -Depth 4 -Compress))
+        if ([IO.File]::Exists($file)) { [IO.File]::Replace($tempFile,$file,$file+'.bak') }
+        else { [IO.File]::Move($tempFile,$file) }
+    } finally { if ([IO.File]::Exists($tempFile)) { [IO.File]::Delete($tempFile) } }
+}
+function Get-AppOverrideRoots([string]$group,[string]$folder) {
+    if (!(Test-AppLocation $folder)) { return }
+    $folder = [IO.Path]::GetFullPath($folder).TrimEnd('\','/')
+    if ($group -in 'JianyingPro','CapCut') {
+        if ([IO.Path]::GetFileName($folder) -in 'Cache','SupplysStore','Log','Logs','Proxy') { return $folder }
+        $base = Join-Path $folder 'User Data'
+        if (Test-SweepDirectory $base) { Get-EditorLeaves $base; return }
+        $leaves = @(Get-EditorLeaves $folder)
+        if ($leaves.Count -or [IO.Path]::GetFileName($folder) -eq 'User Data') { $leaves; return }
+        # An installation by itself is not a cache directory.
+        if ([IO.File]::Exists((Join-Path $folder ($group+'.exe')))) { return }
+    }
+    [IO.Path]::GetFullPath($folder).TrimEnd('\','/')
+}
+function Test-PathOverlap([string]$one,[string]$two) {
+    $sep = [IO.Path]::DirectorySeparatorChar
+    $a = $one.TrimEnd('\','/') + $sep
+    $b = $two.TrimEnd('\','/') + $sep
+    return ($a.StartsWith($b,[StringComparison]::OrdinalIgnoreCase) -or $b.StartsWith($a,[StringComparison]::OrdinalIgnoreCase))
+}
+function Test-AppConflict([string]$group,[string[]]$folders) {
+    foreach ($root in $roots) {
+        if ((Get-MonitorGroup $root.Agent) -eq $group) { continue }
+        foreach ($folder in $folders) {
+            if (Test-PathOverlap $folder $root.Path) { return $true }
+        }
+    }
+    return $false
+}
+function Apply-AppPaths([hashtable]$paths) {
+    foreach ($group in ($paths.Keys | Sort-Object)) {
+        $index = $roots.Count
+        for ($i=$roots.Count-1; $i -ge 0; $i--) {
+            if ((Get-MonitorGroup $roots[$i].Agent) -eq $group) {
+                $index = $i
+                $roots.RemoveAt($i)
+            }
+        }
+        $folders = @(Get-AppOverrideRoots $group $paths[$group])
+        $missing = (!$folders.Count -or (Test-AppConflict $group $folders))
+        if ($missing) { $folders = @($paths[$group]) }
+        $label = if ($group -eq 'JianyingPro') { Get-SweepText '剪映专业版' 'JianyingPro' } else { $group }
+        foreach ($dir in $folders) {
+            $roots.Insert($index,[pscustomobject]@{Agent=$label;Path=$dir;WatchOnly=$true;DirectOnly=$false;Unavailable=$missing})
+            $index++
+        }
+    }
+}
+
 function Show-SweepFolders {
     $roots.Clear()
     foreach ($product in 'WorkBuddy','WorkBuddy AI','Doubao','Codex','Antigravity','Antigravity IDE','@deepseek-ai\dsh-desktop','DeepSeek Harness','Claude','Cursor','Windsurf','Code') {
@@ -176,7 +296,9 @@ function Show-SweepFolders {
         $codex = Join-Path $base 'Codex'
         if (Test-SweepDirectory $codex) { Add-SweepBrowserCaches 'Codex' (Join-Path $codex 'Default') }
     }
-    foreach ($dir in $custom) { Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir }
+    Add-EditorDefaults
+    foreach ($dir in $custom) { Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir -WatchOnly }
+    Apply-AppPaths $script:appPaths
     Update-MonitorRows
 }
 function Update-MonitorRows([switch]$Editing) {
@@ -204,7 +326,7 @@ function Update-MonitorRows([switch]$Editing) {
     $script:pending = $null
 }
 function Open-SweepFolder {
-    if ($list.SelectedItems.Count -ne 1) { return }
+    if ($list.SelectedItems.Count -ne 1 -or $roots[$list.SelectedItems[0].Index].Unavailable) { return }
     $target = [string]$list.SelectedItems[0].Tag
     if ([IO.Directory]::Exists($target)) {
         Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"'+$target+'"')
@@ -338,7 +460,7 @@ function Show-CacheReview {
         $selLabel.Text = (Get-SweepText '已勾选 {0} 项 · 约 {1:N1} MB' 'Checked {0} · ~{1:N1} MB') -f $cnt, ($sum / 1e6)
     }
     foreach ($r in $roots) {
-        if (!$script:allowed[$r.Path]) { continue }
+        if ($r.WatchOnly -or !$script:allowed[$r.Path]) { continue }
         $bytes = if ($script:folderBytes -and $script:folderBytes.ContainsKey($r.Path)) { [long]$script:folderBytes[$r.Path] } else { 0L }
         $running = Test-SweepRunningProcess $r.Agent
         $item = $lv.Items.Add($r.Agent)
@@ -422,6 +544,116 @@ function Show-CacheReview {
 Add-SweepButton (Get-SweepText '常规清理…' 'Clean caches…') { Show-CacheReview }
 Add-SweepButton (Get-SweepText '深度复核…' 'Deep review…') { Show-DeepReview }
 Add-SweepButton (Get-SweepText '刷新' 'Refresh') { Show-SweepFolders }
+function Show-AppPaths {
+    $editor = New-Object Windows.Forms.Form
+    $editor.Text = Get-SweepText '应用监控路径' 'App paths'
+    $editor.Font = $form.Font
+    $editor.StartPosition = 'CenterParent'
+    $editor.FormBorderStyle = 'FixedDialog'
+    $editor.MinimizeBox = $editor.MaximizeBox = $false
+    $editor.ClientSize = [Drawing.Size]::new(596,276)
+    $prompt = New-Object Windows.Forms.Label
+    $prompt.SetBounds(18,14,560,24)
+    $prompt.Text = Get-SweepText '选择应用或输入应用名' 'Select an app or type its name'
+    $names = New-Object Windows.Forms.ComboBox
+    $names.SetBounds(18,40,560,30)
+    $names.DropDownStyle = 'DropDown'
+    $options = @('JianyingPro','CapCut','WorkBuddy','WorkBuddy AI','Doubao','Codex','Claude','Cursor','DeepSeek Harness','Antigravity','Windsurf','Code') + @($script:appPaths.Keys)
+    $options += @($roots | ForEach-Object { Get-MonitorGroup $_.Agent })
+    $customLabel = Get-SweepText '自选目录' 'Custom'
+    foreach ($name in ($options | Sort-Object -Unique)) {
+        if ($name -eq $customLabel) { continue }
+        $display = if ($zh -and $name -eq 'JianyingPro') { '剪映专业版' } else { $name }
+        [void]$names.Items.Add($display)
+    }
+    $note = New-Object Windows.Forms.Label
+    $note.SetBounds(18,82,560,45)
+    $note.Text = Get-SweepText '保存后将替换此应用的自动监控路径，仅统计占用。请选择实际缓存目录；剪映也可选择含 User Data 的文件夹。' 'Replaces auto-detected paths. Watch only. Select a cache folder or, for Jianying and CapCut, the folder containing User Data.'
+    $folder = New-Object Windows.Forms.TextBox
+    $folder.SetBounds(18,131,460,30)
+    $browse = New-Object Windows.Forms.Button
+    $browse.SetBounds(486,128,92,32)
+    $browse.Text = Get-SweepText '浏览…' 'Browse…'
+    $feedback = New-Object Windows.Forms.Label
+    $feedback.SetBounds(18,170,560,42)
+    $feedback.ForeColor = [Drawing.Color]::Firebrick
+    $reset = New-Object Windows.Forms.Button
+    $reset.SetBounds(18,224,170,33)
+    $reset.Text = Get-SweepText '恢复默认' 'Restore defaults'
+    $savePath = New-Object Windows.Forms.Button
+    $savePath.SetBounds(368,224,100,33)
+    $savePath.Text = Get-SweepText '保存' 'Save'
+    $cancel = New-Object Windows.Forms.Button
+    $cancel.SetBounds(478,224,100,33)
+    $cancel.Text = Get-SweepText '取消' 'Cancel'
+    $cancel.DialogResult = 'Cancel'
+    $editor.CancelButton = $cancel
+    $editor.AcceptButton = $savePath
+    $editor.Controls.AddRange([Windows.Forms.Control[]]@($prompt,$names,$note,$folder,$browse,$feedback,$reset,$savePath,$cancel))
+    $names.Add_TextChanged({
+        $group = Get-MonitorGroup $names.Text.Trim()
+        $folder.Text = [string]$script:appPaths[$group]
+        $reset.Enabled = $script:appPaths.ContainsKey($group)
+        $feedback.ForeColor = [Drawing.Color]::DimGray
+        $feedback.Text = if ($reset.Enabled) { Get-SweepText '已使用自定义路径' 'Using a custom path' } else { Get-SweepText '当前为自动查找' 'Automatic discovery' }
+    })
+    $selected = if ($list.SelectedItems.Count) { Get-MonitorGroup $list.SelectedItems[0].Text } else { 'JianyingPro' }
+    if ($selected -eq $customLabel) { $selected = 'JianyingPro' }
+    $names.Text = if ($zh -and $selected -eq 'JianyingPro') { '剪映专业版' } else { $selected }
+    $browse.Add_Click({
+        $choose = New-Object Windows.Forms.FolderBrowserDialog
+        $choose.ShowNewFolderButton = $false
+        if ($folder.Text) { $choose.SelectedPath = $folder.Text }
+        try { if ($choose.ShowDialog($editor) -eq 'OK') { $folder.Text = $choose.SelectedPath } }
+        finally { $choose.Dispose() }
+    })
+    $commitPath = {
+        $group = Get-MonitorGroup $names.Text.Trim()
+        $feedback.ForeColor = [Drawing.Color]::Firebrick
+        $next = $script:appPaths.Clone()
+        if ($this -eq $reset) {
+            $next.Remove($group)
+        } else {
+            if (!$group -or $group.Length -gt 64 -or $group -in '自选目录','Custom' -or $group -match '[:\x00-\x1f]') {
+                $feedback.Text = Get-SweepText '请输入有效的应用名。' 'Enter a valid app name.'
+                return
+            }
+            if ($script:stoppedAgents -contains $group) {
+                $feedback.Text = Get-SweepText '此应用已停止监控，请先点击「恢复监控」。' 'Use Restore monitoring for this app first.'
+                return
+            }
+            $targetPath = [Environment]::ExpandEnvironmentVariables($folder.Text.Trim().Trim('"'))
+            $dirs = @(Get-AppOverrideRoots $group $targetPath)
+            if (!$dirs.Count) {
+                $feedback.Text = Get-SweepText '请选择可读取的缓存目录。仅含程序文件的安装目录、磁盘根目录、用户主目录和链接不可用。' 'Choose an accessible local folder, not a drive root, home or link.'
+                return
+            }
+            if (Test-AppConflict $group $dirs) {
+                $feedback.Text = Get-SweepText '与其他监控路径重叠，请先移除重复项或选更具体的目录。' 'Overlaps another monitor. Remove it or select a different folder.'
+                return
+            }
+            $existing = @($roots | Where-Object { (Get-MonitorGroup $_.Agent) -eq $group })
+            if (!$existing.Count -and !(Confirm-PineAddition @{id=$group;folder=$false;extra=@()})) { return }
+            $next[$group] = [IO.Path]::GetFullPath($targetPath).TrimEnd('\','/')
+        }
+        try { Write-AppPaths $script:appPathFile $next }
+        catch { $feedback.Text = Get-SweepText '保存失败，请检查目录写入权限。' 'Cannot save. Check write access.'; return }
+        $script:appPaths = $next
+        foreach ($r in $roots) {
+            if ((Get-MonitorGroup $r.Agent) -eq $group) { $script:usageSamples.Remove($r.Agent) }
+        }
+        $editor.DialogResult = 'OK'
+    }
+    $reset.Add_Click($commitPath)
+    $savePath.Add_Click($commitPath)
+    try { if ($editor.ShowDialog($form) -eq 'OK') { Show-SweepFolders } }
+    finally { $editor.Dispose() }
+}
+
+$script:appPathFile = Join-Path $env:LOCALAPPDATA 'PineJetty\app-paths.json'
+try { $script:appPaths = Read-AppPaths $script:appPathFile }
+catch { $script:appPaths = @{}; Write-Warning 'Cannot read saved application locations.' }
+Add-SweepButton (Get-SweepText '应用路径…' 'App paths…') { Show-AppPaths }
 Add-SweepButton (Get-SweepText '添加目录' 'Add folder') {
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
     $dialog.ShowNewFolderButton = $false
@@ -489,7 +721,11 @@ $timer.Interval = 40
 $timer.Add_Tick({
     if ($script:editingMonitors -or $script:index -ge $list.Items.Count) { return }
     $row = $list.Items[$script:index]
-    if (!$script:allowed[$row.Tag]) {
+    if ($roots[$script:index].Unavailable -or !$script:allowed[$row.Tag]) {
+        if ($roots[$script:index].Unavailable) {
+            $row.SubItems[1].Text = Get-SweepText '路径不可用' 'Unavailable'
+            $row.ForeColor = [Drawing.Color]::DarkOrange
+        }
         $script:index++
         if ($script:index -ge $list.Items.Count) { Update-UsageSignals }
         return

@@ -1,5 +1,13 @@
 # 任务和文件 · Tasks and files
 
+剪映专业版和 CapCut 可自动识别剪辑缓存、网页缓存、素材资源和日志，默认不统计草稿。新增目录仅监控，不参与常规清理。
+
+Windows 在「缓存监控 → 应用路径」选择或输入应用名，浏览并保存实际缓存目录，即可替换该应用的默认监控范围。支持其他本地盘。剪映可选含 User Data 的目录、User Data 本身或单独的 Cache。点「恢复默认」回到自动查找。设置按用户保存在本机，停止监控后仍保留。
+
+Jianying Pro and CapCut monitors detect editing caches, web caches, resource libraries and logs. Drafts are excluded by default. New locations are watch-only.
+
+On Windows, use Storage → App paths. Select or type the app name, browse to a cache folder on a local drive and save to override its detected locations. For Jianying, choose the folder containing User Data, User Data itself or a specific Cache folder. Restore defaults resumes automatic discovery. Overrides persist locally even when monitoring is stopped.
+
 ## 占用增长日志 / Storage activity
 
 - **占用提醒静默记录**。打开右上角的「占用增长日志」，按时间查看应用占用和增长提醒。收到新消息时，入口会显示一个小圆点。

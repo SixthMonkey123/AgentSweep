@@ -1,12 +1,16 @@
 # 青松坞 PineJetty
 
+Jianying Pro and CapCut monitors detect editing caches, web caches, resource libraries and logs. Drafts are excluded by default. New locations are watch-only.
+
+On Windows, use Storage → App paths. Select or type the app name, browse to a cache folder on a local drive and save to override its detected locations. For Jianying, choose the folder containing User Data, User Data itself or a specific Cache folder. Restore defaults resumes automatic discovery. Overrides persist locally even when monitoring is stopped.
+
 **See which AI app is filling your disk, open the folder, then decide what to keep.**
 
 [简体中文](README.zh-CN.md) · [Safety](SECURITY.md) · [Contribute a rule](CONTRIBUTING.md) · [Release notes](CHANGELOG.md)
 
 PineJetty is a local macOS and Windows desktop utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. Both macOS and Windows include the task board, 9-mode disk manager, 4-way filters, safe Recycle Bin/Trash cleanup, 7-day storage history, and universal BYOK Agent review.
 
-## PineJetty 1.3.2
+## PineJetty 1.3.3
 
 - **Windows recovery improvements.** Deep review saves the restore manifest before moving files. If recycling fails and the original name is taken, both copies are kept and the staging folder is shown.
 - **Quiet storage alerts.** Open Storage activity in the upper right to see usage and growth alerts by time. A dot indicates unread messages.
@@ -23,7 +27,7 @@ Free personal noncommercial use includes 10 monitors in total. Each app uses one
 
 Source-available license (`PJ-1.2` — **NOT** an OSI-approved open-source license). **Personal noncommercial use is free.** ALL commercial use — including company-internal work, R&D, employment, freelance/paid projects, paid courses, and client deliverables — and ALL redistribution, resale, OEM/product embedding, and hosted/SaaS offerings are **strictly prohibited without prior approval, payment, and an official 1-year `PJ-1.2` license code** from TidyDock Lab. [Request a commercial license](https://www.tidydocklab.com/register/), then paste the issued code on macOS or Windows to verify offline. See [terms](LICENSE).
 
-[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.2) · [Notices](NOTICE.md)
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.3) · [Notices](NOTICE.md)
 
 Disconnect hooks and quit AgentSweep before upgrading. Reconnect them in PineJetty. The existing settings directory is preserved. Run one copy at a time.
 

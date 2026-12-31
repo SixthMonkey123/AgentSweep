@@ -1,7 +1,7 @@
 import Charts
 import SwiftUI
 
-let sea = Color(red: 0.02, green: 0.57, blue: 0.52)
+let sea = Color(red: 0.13, green: 0.56, blue: 0.45)
 func deltaLabel(_ n: Int64) -> String { n == 0 ? "—" : (n > 0 ? "+" : "−") + bytes(abs(n)) }
 struct Badge: View {
   let text: String
@@ -9,7 +9,7 @@ struct Badge: View {
   var body: some View {
     Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(color).padding(
       .horizontal, 8
-    ).padding(.vertical, 4).background(color.opacity(0.11), in: Capsule())
+    ).padding(.vertical, 3.5).background(color.opacity(0.12), in: Capsule())
   }
 }
 struct AppGlyph: View {
@@ -17,23 +17,22 @@ struct AppGlyph: View {
   var body: some View {
     if !a.app.isEmpty && isDir(a.app) {
       Image(nsImage: NSWorkspace.shared.icon(forFile: a.app)).resizable().frame(
-        width: 32, height: 32)
+        width: 30, height: 30)
     } else {
-      Image(systemName: a.id == shared ? "rectangle.on.rectangle.angled" : "folder.fill").font(
-        .system(size: 17, weight: .medium)
-      ).foregroundStyle(a.id == shared ? .orange : sea).frame(width: 32, height: 32).background(
-        .secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+      Image(systemName: a.id == shared ? "rectangle.on.rectangle.angled" : "shippingbox.fill").font(
+        .system(size: 15, weight: .semibold)
+      ).foregroundStyle(a.id == shared ? .orange : sea).frame(width: 30, height: 30).background(
+        (a.id == shared ? Color.orange : sea).opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
     }
   }
 }
 struct Sidebar: View {
   @ObservedObject var model: Model
   var body: some View {
+    let maxAppSize = model.prefs.agents.map { model.data[$0.id]?.size ?? 0 }.max() ?? 0
     VStack(alignment: .leading, spacing: 0) {
       HStack {
-        Image(systemName: "internaldrive.fill").font(.title2).foregroundStyle(sea)
-        Text(L("青松坞 PineJetty", "PineJetty")).font(.headline.bold())
-          .lineLimit(1).minimumScaleFactor(0.85)
+        Text(L("缓存监控", "Storage")).font(.headline.bold())
         Spacer()
         if model.editingMonitors {
           Button(L("完成", "Done")) { model.editingMonitors = false }
@@ -59,10 +58,10 @@ struct Sidebar: View {
               }
             }
           } label: {
-            Image(systemName: "plus")
+            Image(systemName: "plus.circle.fill").foregroundStyle(sea)
           }.menuStyle(.borderlessButton).fixedSize().disabled(model.busy)
         }
-      }.padding(.horizontal, 10).padding(.vertical, 17)
+      }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
       HStack {
         Text(model.usage).monospacedDigit()
         Spacer()
@@ -71,39 +70,80 @@ struct Sidebar: View {
             .buttonStyle(.plain).foregroundStyle(sea)
         }
       }.font(.caption).padding(.horizontal, 14).padding(.bottom, 6)
-      Text(L("合计  ", "Total  ") + bytes(model.total)).font(.headline).monospacedDigit().padding(
-        .horizontal, 18)
-      Text(L("磁盘可用  ", "Free  ") + (model.free < 0 ? "—" : bytes(model.free))).foregroundStyle(
-        .secondary
-      ).font(.callout).padding(.horizontal, 18).padding(.top, 4)
-      Divider().padding(.vertical, 13)
+      // DaisyDisk 风格紧凑环形容量仪表卡片
+      HStack(spacing: 9) {
+        StorageRingGauge(
+          monitoredBytes: model.total,
+          freeBytes: model.free,
+          lowLimitBytes: Int64(model.prefs.low) * GB,
+          diameter: 48)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(L("监控合计", "Monitored")).font(.caption2).foregroundStyle(.secondary)
+          Text(bytes(model.total))
+            .font(.system(size: 15, weight: .bold, design: .rounded))
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+          HStack(spacing: 4) {
+            Circle()
+              .fill((model.free >= 0 && model.free < Int64(model.prefs.low) * GB) ? Color.orange : sea)
+              .frame(width: 5, height: 5)
+            Text(L("可用 ", "Free ") + (model.free < 0 ? "—" : bytes(model.free)))
+              .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+              .lineLimit(1).minimumScaleFactor(0.75)
+          }
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(8)
+      .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 10))
+      .overlay(
+        RoundedRectangle(cornerRadius: 10)
+          .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+      .padding(.horizontal, 10)
+      Divider().padding(.vertical, 7)
       ScrollView {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
           ForEach(model.prefs.agents) { a in
             let size = model.data[a.id]?.size ?? 0
             let level = DiskSignal.level(size, model.delta(a.id,24))
+            let over = level > 0 || size >= Int64(a.limit) * GB
+            let warning: Color = level == 2 ? .red : .orange
+            let selected = model.selection == a.id
             Button {
               if !model.editingMonitors { model.selection = a.id }
             } label: {
-              HStack(spacing: 10) {
+              HStack(spacing: 8) {
                 AppGlyph(a: a)
-                VStack(alignment: .leading, spacing: 5) {
-                  Text(model.pauseLabel(a.id) + a.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                  HStack {
-                    Text(bytes(size)).font(.caption).monospacedDigit()
-                    Spacer()
-                    if level > 0 || size >= Int64(a.limit) * GB {
-                      Image(systemName: "exclamationmark.circle.fill").foregroundStyle(level == 2 ? Color.red : Color.orange)
+                VStack(alignment: .leading, spacing: 3) {
+                  HStack(spacing: 4) {
+                    Text(model.pauseLabel(a.id) + a.name).font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                      .lineLimit(1)
+                    Spacer(minLength: 2)
+                    if over {
+                      Image(systemName: "exclamationmark.circle.fill")
+                        .font(.caption2).foregroundStyle(warning)
                     } else if a.running {
                       Circle().foregroundStyle(sea).frame(width: 6, height: 6)
                     }
-                  }.foregroundStyle(.secondary)
+                  }
+                  HStack(spacing: 6) {
+                    MiniUsageBar(
+                      value: size, maxValue: maxAppSize,
+                      color: over ? warning : sea, height: 4)
+                    Text(bytes(size)).font(.caption2).monospacedDigit()
+                      .foregroundStyle(.secondary).fixedSize()
+                  }
                 }
-              }.padding(.trailing, model.editingMonitors ? 21 : 0).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                  model.selection == a.id ? sea.opacity(0.14) : Color.clear,
-                  in: RoundedRectangle(cornerRadius: 11)
-                ).contentShape(Rectangle())
+              }
+              .padding(.trailing, model.editingMonitors ? 23 : 0)
+              .padding(.horizontal, 8).padding(.vertical, 6)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .background(
+                selected ? sea.opacity(0.14) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 9))
+              .overlay(
+                RoundedRectangle(cornerRadius: 9)
+                  .strokeBorder(selected ? sea.opacity(0.35) : Color.clear, lineWidth: 1))
+              .contentShape(Rectangle())
             }.buttonStyle(.plain)
               .overlay(alignment: .topTrailing) {
                 if model.editingMonitors {
@@ -141,14 +181,15 @@ struct Sidebar: View {
               }
             }
           }
-        }.padding(.horizontal, 12).disabled(model.busy)
+        }.padding(.horizontal, 12).padding(.top, 6).disabled(model.busy)
       }
-      Divider().padding(.top, 8)
+      Divider().padding(.top, 6)
       HStack {
         Button {
           model.settings = true
         } label: {
           Label(L("设置与记录", "Settings & history"), systemImage: "gearshape")
+            .font(.callout)
         }.buttonStyle(.plain)
         Spacer()
         Button {
@@ -156,8 +197,8 @@ struct Sidebar: View {
         } label: {
           Image(systemName: "arrow.clockwise")
         }.buttonStyle(.plain).disabled(model.busy).help(L("重新扫描", "Rescan"))
-      }.padding(16)
-    }.frame(width: 230).background(.regularMaterial)
+      }.padding(10)
+    }.frame(width: 234).background(.regularMaterial)
       .onChange(of: model.prefs.agents.isEmpty) { _, empty in
         if empty { model.editingMonitors = false }
       }
@@ -166,17 +207,52 @@ struct Sidebar: View {
 }
 struct Metric: View {
   var title: String, value: String
+  var icon: String = "internaldrive"
+  var tint: Color = sea
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(title).font(.callout).foregroundStyle(.secondary)
-      Text(value).font(.system(size: 23, weight: .semibold, design: .rounded)).lineLimit(1)
-        .minimumScaleFactor(0.65).monospacedDigit()
-    }.frame(maxWidth: .infinity, alignment: .leading)
+    HStack(spacing: 9) {
+      ZStack {
+        RoundedRectangle(cornerRadius: 8)
+          .fill(tint.opacity(0.14))
+          .frame(width: 30, height: 30)
+        Image(systemName: icon)
+          .font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(tint)
+      }
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        Text(value).font(.system(size: 17, weight: .bold, design: .rounded))
+          .lineLimit(1).minimumScaleFactor(0.65).monospacedDigit()
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(9)
+    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    .background(.secondary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
   }
 }
 struct Dashboard: View {
   @ObservedObject var m: Model
   var onOpenStale: ((Int) -> Void)? = nil
+
+  private var tierSegments: [BarSegment] {
+    var safe: Int64 = 0
+    var caution: Int64 = 0
+    var keep: Int64 = 0
+    for r in m.current.rows {
+      switch DeletionAdvice.forRoot(r.root).tier {
+      case .safe: safe += r.size
+      case .caution: caution += r.size
+      case .keep: keep += r.size
+      }
+    }
+    return [
+      BarSegment(id: "safe", label: L("建议可清", "Safe"), value: safe, color: sea),
+      BarSegment(id: "caution", label: L("按需清理", "Review"), value: caution, color: .orange),
+      BarSegment(id: "keep", label: L("建议保留", "Keep"), value: keep, color: .blue),
+    ]
+  }
   var body: some View {
     HStack(spacing: 0) {
       Sidebar(model: m)
@@ -196,63 +272,85 @@ struct Dashboard: View {
     }
   }
   var details: some View {
-      VStack(alignment: .leading, spacing: 16) {
+      // 右侧统一单层滚动：仅固定精简顶栏与底部主操作栏，释放完整浏览高度
+      VStack(spacing: 0) {
         top
-        let day = m.delta(m.selection,24)
-        let level = DiskSignal.level(m.current.size,day)
-        if level > 0 {
-          HStack {
-            Image(systemName:"exclamationmark.circle.fill")
-            Text(level == 2 ? L("重点关注 · 占用 ≥ 5 GB","High usage ≥ 5 GB") :
-                 (m.current.size >= 3*GB ? L("占用提醒 ≥ 3 GB","Usage ≥ 3 GB") : L("增长提醒","Growth alert")))
-            if day >= 500_000_000 { Text("24h +\(bytes(day))") }
-            Spacer()
-            Text(L("含受保护数据","Includes protected data"))
-          }.font(.callout).foregroundStyle(level == 2 ? Color.red : Color.orange)
-        }
-        if !m.banner.isEmpty {
-          HStack {
-            Text(m.banner).font(.callout).lineLimit(3)
-            Spacer()
-            Button {
-              m.banner = ""
-            } label: {
-              Image(systemName: "xmark")
-            }.buttonStyle(.plain)
-          }.padding(10).background(sea.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
-        }
-        summary
-        if m.totalStale >= 500_000_000 || m.current.staleSize >= 100_000_000 {
-          HStack(spacing: 8) {
-            Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange)
-            Text(
-              L("历史长期未打开文件提醒：", "Long-unopened files: ")
-                + L(
-                  "监控目录共 \(bytes(m.totalStale)) 超过 \(m.prefs.effectiveStaleDays) 天未打开",
-                  "\(bytes(m.totalStale)) untouched for \(m.prefs.effectiveStaleDays)+ days")
-                + (m.current.staleSize > 0
-                  ? L("（当前应用 \(bytes(m.current.staleSize))）", " (\(bytes(m.current.staleSize)) in this app)")
-                  : "")
-            ).font(.callout).lineLimit(2)
-            Spacer()
-            if let onOpenStale {
-              Button(L("全盘查看长期未用 →", "Inspect stale files →")) {
-                onOpenStale(m.prefs.effectiveStaleDays)
-              }.buttonStyle(.borderless).foregroundStyle(.orange).fixedSize()
+          .padding(.horizontal, 18)
+          .padding(.top, 12)
+          .padding(.bottom, 8)
+        Divider()
+        ScrollView {
+          VStack(alignment: .leading, spacing: 10) {
+            let day = m.delta(m.selection,24)
+            let level = DiskSignal.level(m.current.size,day)
+            if level > 0 {
+              HStack {
+                Image(systemName:"exclamationmark.circle.fill")
+                Text(level == 2 ? L("重点关注 · 占用 ≥ 5 GB","High usage ≥ 5 GB") :
+                     (m.current.size >= 3*GB ? L("占用提醒 ≥ 3 GB","Usage ≥ 3 GB") : L("增长提醒","Growth alert")))
+                if day >= 500_000_000 { Text("24h +\(bytes(day))") }
+                Spacer()
+                Text(L("含受保护数据","Includes protected data"))
+              }.font(.callout).foregroundStyle(level == 2 ? Color.red : Color.orange)
             }
+            if !m.banner.isEmpty {
+              HStack {
+                Text(m.banner).font(.callout).lineLimit(3)
+                Spacer()
+                Button {
+                  m.banner = ""
+                } label: {
+                  Image(systemName: "xmark")
+                }.buttonStyle(.plain)
+              }.padding(9).background(sea.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
+            }
+            summary
+            if m.totalStale >= 500_000_000 || m.current.staleSize >= 100_000_000 {
+              HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 2).fill(Color.orange).frame(width: 4, height: 24)
+                Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange)
+                Text(
+                  L("历史长期未打开文件提醒：", "Long-unopened files: ")
+                    + L(
+                      "监控目录共 \(bytes(m.totalStale)) 超过 \(m.prefs.effectiveStaleDays) 天未打开",
+                      "\(bytes(m.totalStale)) untouched for \(m.prefs.effectiveStaleDays)+ days")
+                    + (m.current.staleSize > 0
+                      ? L("（当前应用 \(bytes(m.current.staleSize))）", " (\(bytes(m.current.staleSize)) in this app)")
+                      : "")
+                ).font(.callout).lineLimit(2)
+                Spacer()
+                if let onOpenStale {
+                  Button {
+                    onOpenStale(m.prefs.effectiveStaleDays)
+                  } label: {
+                    Label(L("查看长期未用", "Inspect stale"), systemImage: "arrow.right.circle.fill")
+                  }.buttonStyle(.bordered).tint(.orange).controlSize(.small).fixedSize()
+                }
+              }
+              .padding(.horizontal, 10).padding(.vertical, 7)
+              .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+              .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.orange.opacity(0.25), lineWidth: 1))
+            }
+            controls
+            rows
           }
-          .padding(.horizontal, 12).padding(.vertical, 9)
-          .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+          .padding(.horizontal, 18)
+          .padding(.vertical, 10)
+          .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        controls
-        rows
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Divider()
         bottom
-      }.padding(22).frame(maxWidth: .infinity, maxHeight: .infinity).background(
-        Color(nsColor: .windowBackgroundColor))
+          .padding(.horizontal, 18)
+          .padding(.vertical, 10)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(Color(nsColor: .windowBackgroundColor))
   }
   var top: some View {
-    HStack {
-      Text(m.active.name).font(.system(size: 23, weight: .bold)).lineLimit(1)
+    HStack(spacing: 10) {
+      AppGlyph(a: m.active)
+      Text(m.active.name).font(.system(size: 22, weight: .bold)).lineLimit(1)
       Badge(
         text: m.active.running ? L("运行中", "Running") : L("未运行", "Idle"),
         color: m.active.running ? sea : .secondary)
@@ -287,30 +385,46 @@ struct Dashboard: View {
     }
   }
   var summary: some View {
-    VStack(spacing: 12) {
-      HStack {
-        Metric(title: L("监控目录占用", "Monitored"), value: bytes(m.current.size))
-        Metric(title: L("近 1 小时变化", "1h change"), value: deltaLabel(m.delta(m.selection, 1)))
-        Metric(title: L("近 24 小时变化", "24h change"), value: deltaLabel(m.delta(m.selection, 24)))
-        Metric(title: L("符合清理规则", "Reviewable"), value: bytes(m.current.ready))
+    let h1 = m.delta(m.selection, 1)
+    let h24 = m.delta(m.selection, 24)
+    return VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        Metric(
+          title: L("监控目录占用", "Monitored"), value: bytes(m.current.size),
+          icon: "internaldrive.fill", tint: sea)
+        Metric(
+          title: L("近 1 小时变化", "1h change"), value: deltaLabel(h1),
+          icon: h1 > 0 ? "arrow.up.right.circle.fill" : "clock.fill",
+          tint: h1 > 0 ? .orange : .blue)
+        Metric(
+          title: L("近 24 小时变化", "24h change"), value: deltaLabel(h24),
+          icon: "chart.line.uptrend.xyaxis", tint: h24 > 0 ? .orange : .indigo)
+        Metric(
+          title: L("符合清理规则", "Reviewable"), value: bytes(m.current.ready),
+          icon: "sparkles", tint: m.current.ready > 0 ? sea : .secondary)
       }
+      // CleanMyMac 风格安全分级多段彩条
+      ProportionalBar(segments: tierSegments, barHeight: 8, showLegend: true)
       let points = m.comparableHistory(m.selection)
       if points.count > 1 {
         Chart(points, id: \.date) { p in
           AreaMark(x: .value(L("时间", "Time"), p.date), y: .value("GB", Double(p.size) / 1e9))
             .foregroundStyle(
               .linearGradient(
-                colors: [sea.opacity(0.18), sea.opacity(0.01)], startPoint: .top, endPoint: .bottom)
+                colors: [sea.opacity(0.22), sea.opacity(0.02)], startPoint: .top, endPoint: .bottom)
             )
           LineMark(x: .value(L("时间", "Time"), p.date), y: .value("GB", Double(p.size) / 1e9))
             .foregroundStyle(sea)
-        }.chartYAxis(.hidden).chartXAxis(.hidden).frame(height: 33).help(
+            .interpolationMethod(.catmullRom)
+        }.chartYAxis(.hidden).chartXAxis(.hidden).frame(height: 30).help(
           L("最近 7 天占用变化，从开始监控时记录", "Last seven days, from first scan"))
-      } else {
-        ProgressView(value: min(Double(m.current.size) / (Double(m.active.limit) * 1e9), 1)).tint(
-          sea)
       }
-    }.padding(17).background(.background, in: RoundedRectangle(cornerRadius: 14))
+    }
+    .padding(10)
+    .background(.background, in: RoundedRectangle(cornerRadius: 12))
+    .overlay(
+      RoundedRectangle(cornerRadius: 12)
+        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
   }
   var controls: some View {
     HStack(spacing: 12) {
@@ -350,27 +464,29 @@ struct Dashboard: View {
   }
 
   var rows: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    let maxRowSize = m.current.rows.map(\.size).max() ?? 0
+    return VStack(alignment: .leading, spacing: 8) {
       HStack {
         Text(L("目录明细", "Folders")).font(.headline)
         Spacer()
-        Text(L("单击任意一行打开文件夹 · 右键复制路径", "Click to open · Right-click for path")).font(.caption)
+        Text(L("单击打开文件夹 · 右键复制路径", "Click to open · Right-click for path")).font(.caption)
           .foregroundStyle(.secondary)
       }
       Divider()
-      ScrollView {
-        LazyVStack(spacing: 0) {
-          ForEach(m.current.rows.filter { !$0.root.browserCache || $0.size > 0 || $0.incomplete }) { row in
-            FolderRow(row: row, staleDays: m.prefs.effectiveStaleDays)
-            Divider()
-          }
-          if m.current.rows.isEmpty {
+      LazyVStack(spacing: 6) {
+        ForEach(m.current.rows.filter { !$0.root.browserCache || $0.size > 0 || $0.incomplete }) { row in
+          FolderRow(row: row, staleDays: m.prefs.effectiveStaleDays, maxRowSize: maxRowSize)
+        }
+        if m.current.rows.isEmpty {
+          VStack(spacing: 8) {
+            Image(systemName: m.busy ? "hourglass" : "checkmark.circle")
+              .font(.system(size: 28)).foregroundStyle(.secondary.opacity(0.6))
             Text(
               m.busy
                 ? L("正在统计目录…", "Scanning…")
-                : L("未发现匹配的缓存，可通过右上角添加目录。", "No known cache folders. Add one from the top menu.")
-            ).foregroundStyle(.secondary).padding(.vertical, 30)
-          }
+                : L("未找到可读取的缓存目录。请检查访问权限，或点「＋」添加实际数据目录。", "No readable cache folders found. Check access or add the data folder with +.")
+            ).foregroundStyle(.secondary)
+          }.frame(maxWidth: .infinity).padding(.vertical, 28)
         }
       }
     }
@@ -392,7 +508,7 @@ struct Dashboard: View {
         .disabled(m.busy || m.reviewID != nil)
       Button(L("审查清理项", "Review items")) { m.reviewID = m.selection }.buttonStyle(
         .borderedProminent
-      ).tint(sea).controlSize(.large)
+      ).tint(sea).controlSize(.regular)
         .disabled(m.busy || m.current.items.isEmpty)
     }
   }

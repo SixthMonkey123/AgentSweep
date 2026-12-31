@@ -1,4 +1,12 @@
-# 青松坞 PineJetty 1.3.2 for Windows x64
+# 青松坞 PineJetty 1.3.3 for Windows x64
+
+剪映专业版和 CapCut 可自动识别剪辑缓存、网页缓存、素材资源和日志，默认不统计草稿。新增目录仅监控，不参与常规清理。
+
+Windows 在「缓存监控 → 应用路径」选择或输入应用名，浏览并保存实际缓存目录，即可替换该应用的默认监控范围。支持其他本地盘。剪映可选含 User Data 的目录、User Data 本身或单独的 Cache。点「恢复默认」回到自动查找。设置按用户保存在本机，停止监控后仍保留。
+
+Jianying Pro and CapCut monitors detect editing caches, web caches, resource libraries and logs. Drafts are excluded by default. New locations are watch-only.
+
+On Windows, use Storage → App paths. Select or type the app name, browse to a cache folder on a local drive and save to override its detected locations. For Jianying, choose the folder containing User Data, User Data itself or a specific Cache folder. Restore defaults resumes automatic discovery. Overrides persist locally even when monitoring is stopped.
 
 - **Windows 深度清理优化**。移动文件前先保存恢复清单。若回收失败且原位置已有同名文件，保留两份文件并提示暂存目录。
 
@@ -22,9 +30,9 @@ On Windows, click − Edit, then × on multiple rows. Click Done once at the end
 
 Free personal noncommercial use includes 10 monitors in total. Each app uses one slot including its built-in paths. Each custom folder uses another. A valid paid PJ-1.2 license enables unlimited Pro monitoring. Excess entries pause without losing settings or files. Only licensing and monitor registration and scheduling ship as proprietary binaries. The remaining client source is available under PJ-1.2.
 
-本版本采用源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）。**仅个人非商用免费**；一切商用、企业内部使用、分发、转售、嵌入集成与托管服务未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后粘贴 1 年期离线授权码即可验证。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.2/LICENSE)。
+本版本采用源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）。**仅个人非商用免费**；一切商用、企业内部使用、分发、转售、嵌入集成与托管服务未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后粘贴 1 年期离线授权码即可验证。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.3/LICENSE)。
 
-Source-available license (`PJ-1.2`, not OSI open source). **Personal noncommercial use is free only.** All commercial, enterprise, distribution, resale, embedding, and hosting uses require prior approval, payment, and a signed 1-year license code from [TidyDock Lab](https://www.tidydocklab.com/register/). Verify offline on either platform. See [terms](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.2/LICENSE).
+Source-available license (`PJ-1.2`, not OSI open source). **Personal noncommercial use is free only.** All commercial, enterprise, distribution, resale, embedding, and hosting uses require prior approval, payment, and a signed 1-year license code from [TidyDock Lab](https://www.tidydocklab.com/register/). Verify offline on either platform. See [terms](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.3/LICENSE).
 
 在缓存监控中点击「许可与授权」切换用途或粘贴 1 年期商用授权码。打开「关于与许可」查看条款。
 Use License under Storage to change usage or paste a 1-year commercial license code. See About and license for details.

@@ -78,11 +78,24 @@ struct FilesView: View {
       ]
       : [
         0: "Path", 1: "Exact", 7: "Similar", 2: "Images",
-        3: "Documents", 4: "Videos", 6: "Process Cache", 8: "Stale", 5: "By time",
+        3: "Documents", 4: "Videos", 6: "Cache", 8: "Stale", 5: "By time",
       ]
   }
-  var tip: String {
-    switch w.mode {
+  func modeVisual(_ m: Int) -> (icon: String, color: Color) {
+    switch m {
+    case 0: return ("magnifyingglass", .secondary)
+    case 1: return ("doc.on.doc.fill", sea)
+    case 7: return ("square.stack.3d.up.fill", .blue)
+    case 2: return ("photo.on.rectangle.angled", .pink)
+    case 3: return ("doc.text.fill", .indigo)
+    case 4: return ("film.stack.fill", .red)
+    case 6: return ("shippingbox.fill", .orange)
+    case 8: return ("clock.badge.exclamationmark", .purple)
+    default: return ("calendar.badge.clock", .cyan)
+    }
+  }
+  func tip(for mode: Int) -> String {
+    switch mode {
     case 0:
       return L(
         "按名称或路径检索，多个关键词用空格隔开。结果按修改时间排序。",
@@ -119,6 +132,23 @@ struct FilesView: View {
     }
   }
   var canReviewGroup: Bool { w.mode == 1 || w.mode == 7 || w.mode == 3 }
+
+  /// 计算可安全选中的待删路径：在重复/相似模式下确保每组至少保留 1 份。
+  private func safeDeletableSelection(from candidates: [ResultFile]) -> Set<String> {
+    guard canReviewGroup else { return Set(candidates.map(\.path)) }
+    let allByGroup = Dictionary(grouping: w.rows.filter { $0.group > 0 }, by: \.group)
+    var usedPerGroup = [Int: Int]()
+    var picked = Set<String>()
+    for r in candidates {
+      if r.group > 0, let total = allByGroup[r.group]?.count {
+        let used = usedPerGroup[r.group, default: 0]
+        if used >= total - 1 { continue }
+        usedPerGroup[r.group] = used + 1
+      }
+      picked.insert(r.path)
+    }
+    return picked
+  }
 
   static func protectedParentReason(_ path: String) -> String? {
     let normalized = url(path).standardizedFileURL.path
@@ -236,19 +266,37 @@ struct FilesView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Text(L("磁盘管理", "Disk Management")).font(.title.bold())
-        Spacer()
+    VStack(alignment: .leading, spacing: 8) {
+      // 行 1：合并标题 + 内联搜索框 + 主操作 + 范围选择器，释放大块垂直空间
+      HStack(spacing: 9) {
+        Text(L("磁盘管理", "Disk Management")).font(.title3.bold()).fixedSize()
+        TextField(
+          w.mode == 6
+            ? L("过滤词（如 build / tmp），留空全扫", "Filter (empty for all caches)")
+            : w.mode == 8
+              ? L("过滤词（如 dmg / pptx），留空全扫", "Filter (empty for all stale)")
+              : L("文件名或路径，留空查全部", "Name or path, empty for all"),
+          text: $w.query
+        )
+        .textFieldStyle(.roundedBorder)
+        .onSubmit { w.search() }
+        .disabled(w.scanning)
+        if w.scanning {
+          Button(L("停止", "Stop")) { if w.job?.isRunning == true { w.job?.terminate() } }
+            .fixedSize()
+        } else {
+          Button(L("查找", "Search")) { w.search() }
+            .buttonStyle(.borderedProminent).fixedSize()
+        }
         let volumes = Workspace.mountedVolumes()
         Menu {
           Button {
             resetScope([])
           } label: {
             if w.folders.isEmpty {
-              Label(L("默认全盘（用户目录）", "Full disk (Home)"), systemImage: "checkmark")
+              Label(L("用户目录", "Home"), systemImage: "checkmark")
             } else {
-              Text(L("默认全盘（用户目录）", "Full disk (Home)"))
+              Text(L("用户目录", "Home"))
             }
           }
           if !volumes.isEmpty {
@@ -295,102 +343,117 @@ struct FilesView: View {
                 resetScope(next)
               }
             }
-            Button(L("恢复默认全盘", "Reset to full disk")) { resetScope([]) }
+            Button(L("恢复用户目录", "Reset to home")) { resetScope([]) }
           }
         } label: {
           Label(
-            L("范围：", "Scope: ") + w.scopeLabel,
+            w.scopeLabel,
             systemImage: w.folders.isEmpty ? "internaldrive" : "folder")
         }.fixedSize().disabled(w.scanning)
       }
-      Picker(
-        "",
-        selection: Binding(
-          get: { w.mode },
-          set: { w.switchMode($0) })
-      ) {
-        ForEach(modeOrder, id: \.self) { i in Text(labels[i] ?? "").tag(i) }
-      }.pickerStyle(.segmented).labelsHidden().disabled(w.scanning)
-      HStack {
-        TextField(
-          w.mode == 6
-            ? L("可选过滤词（如 build / target / tmp），留空扫描全部过程缓存", "Optional filter, empty for all caches")
-            : w.mode == 8
-              ? L("可选过滤词（如 WorkBuddy / dmg / pptx），留空扫描全部长期未用文件", "Optional filter, empty for all stale files")
-              : L("文件名或路径，留空查全部", "Name or path, empty for all"),
-          text: $w.query
-        ).textFieldStyle(.roundedBorder).onSubmit { w.search() }.disabled(w.scanning)
-        if w.scanning {
-          Button(L("停止", "Stop")) { if w.job?.isRunning == true { w.job?.terminate() } }
-        } else {
-          Button(L("开始查找", "Search")) { w.search() }.buttonStyle(.borderedProminent)
-        }
-      }.controlSize(.large)
-      if w.mode == 8 {
-        HStack(spacing: 10) {
-          Text(tip).foregroundStyle(.secondary).lineLimit(2)
-          Spacer()
-          Menu(L("未打开：≥ \(w.staleDays) 天", "Untouched: \(w.staleDays)+ days")) {
-            ForEach([7, 14, 30, 45, 60, 90], id: \.self) { d in
-              Button {
-                w.staleDays = d
-                if !w.rows.isEmpty { w.search() }
-              } label: {
-                if w.staleDays == d {
-                  Label(L("≥ \(d) 天", "\(d)+ days"), systemImage: "checkmark")
-                } else {
-                  Text(L("≥ \(d) 天", "\(d)+ days"))
-                }
-              }
+
+      // 行 2：单行紧凑模式切换胶囊（悬停显示完整说明）
+      HStack(spacing: 5) {
+        ForEach(modeOrder, id: \.self) { m in
+          let vis = modeVisual(m)
+          let active = w.mode == m
+          Button {
+            w.switchMode(m)
+          } label: {
+            HStack(spacing: 4) {
+              Image(systemName: vis.icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(active ? .white : vis.color)
+              Text(labels[m] ?? "").minimumScaleFactor(0.75)
+                .font(.system(size: 11, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? .white : .primary)
+                .lineLimit(1)
             }
-          }.fixedSize().disabled(w.scanning)
-          Menu(L("最小体积：≥ \(w.staleMinMB) MB", "Min size: \(w.staleMinMB)+ MB")) {
-            ForEach([10, 50, 100, 500], id: \.self) { mb in
-              Button {
-                w.staleMinMB = mb
-                if !w.rows.isEmpty { w.search() }
-              } label: {
-                if w.staleMinMB == mb {
-                  Label(L("≥ \(mb) MB", "\(mb)+ MB"), systemImage: "checkmark")
-                } else {
-                  Text(L("≥ \(mb) MB", "\(mb)+ MB"))
-                }
-              }
-            }
-          }.fixedSize().disabled(w.scanning)
-        }
-      } else if w.mode == 1 || w.mode == 7 {
-        HStack {
-          Text(tip).foregroundStyle(.secondary).lineLimit(2)
-          Spacer()
-          Button(L("智能查找…", "Find with AI…")) {
-            search = CopyReview.Search(rows: visibleRows, enabled: w.enabled, tasks: w.tasks)
-          }.disabled(w.scanning || visibleRows.count < 2)
-          Picker(L("写入记录", "Writes"), selection: $w.writer) {
-            Text(L("全部重复组", "All groups")).tag("")
-            ForEach(w.enabled, id: \.self) { name in Text(name).tag(name) }
-          }.fixedSize().onChange(of: w.enabled) { _, names in
-            if !names.contains(w.writer) { w.writer = "" }
+            .padding(.vertical, 5)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .background(
+              active ? vis.color : vis.color.opacity(0.08),
+              in: RoundedRectangle(cornerRadius: 8))
+            .overlay(
+              RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(active ? vis.color : vis.color.opacity(0.20), lineWidth: 1))
           }
+          .buttonStyle(.plain)
+          .disabled(w.scanning)
+          .help(tip(for: m))
         }
-      } else {
-        Text(tip).foregroundStyle(.secondary)
       }
       Divider()
       if w.rows.isEmpty {
-        ContentUnavailableView(
-          w.info.isEmpty
-            ? L("默认全盘搜索，点击「开始查找」即可扫描", "Full-disk search ready — click Search to scan")
-            : w.info,
-          systemImage: (w.mode == 6 || w.mode == 8) ? "shippingbox" : "doc.text.magnifyingglass",
-          description: Text(
-            L(
-              "默认扫描当前用户目录（已自动跳过系统与云盘目录）；如需指定外接盘或特定文件夹，可点右上角「范围」。扫描仅在本机进行，不会自动删改文件。",
-              "Scans your home disk by default. Use Scope in the top-right for external drives or specific folders. Local read-only scan."))
-        )
+        let vis = modeVisual(w.mode)
+        VStack(spacing: 14) {
+          ZStack {
+            Circle().fill(vis.color.opacity(0.11)).frame(width: 74, height: 74)
+            Circle().strokeBorder(vis.color.opacity(0.32), lineWidth: 1.5).frame(width: 60, height: 60)
+            Image(systemName: w.scanning ? "sparkle.magnifyingglass" : vis.icon)
+              .font(.system(size: 26, weight: .semibold)).foregroundStyle(vis.color)
+          }
+          VStack(spacing: 4) {
+            Text(
+              w.info.isEmpty
+                ? (labels[w.mode] ?? L("磁盘管理", "Disk Management"))
+                : w.info
+            ).font(.title3.bold()).multilineTextAlignment(.center)
+            Text(tip(for: w.mode))
+              .font(.callout).foregroundStyle(.secondary)
+              .multilineTextAlignment(.center).frame(maxWidth: 560)
+          }
+          if w.mode == 8 {
+            HStack(spacing: 10) {
+              Menu(L("未打开：≥ \(w.staleDays) 天", "Untouched: \(w.staleDays)+ days")) {
+                ForEach([7, 14, 30, 45, 60, 90], id: \.self) { d in
+                  Button(L("≥ \(d) 天", "\(d)+ days")) { w.staleDays = d }
+                }
+              }.fixedSize().disabled(w.scanning)
+              Menu(L("最小体积：≥ \(w.staleMinMB) MB", "Min size: \(w.staleMinMB)+ MB")) {
+                ForEach([10, 50, 100, 500], id: \.self) { mb in
+                  Button(L("≥ \(mb) MB", "\(mb)+ MB")) { w.staleMinMB = mb }
+                }
+              }.fixedSize().disabled(w.scanning)
+            }
+          }
+          if w.scanning {
+            HStack(spacing: 8) {
+              ProgressView().controlSize(.small)
+              Text(L("正在本机高速扫描…", "Scanning locally…")).font(.callout).foregroundStyle(vis.color)
+            }
+          } else {
+            HStack(spacing: 10) {
+              Button {
+                w.search()
+              } label: {
+                Label(
+                  w.folders.isEmpty
+                    ? L("立即全盘扫描", "Scan full disk")
+                    : L("扫描所选范围", "Scan scope"),
+                  systemImage: "sparkle.magnifyingglass")
+              }
+              .buttonStyle(.borderedProminent).tint(vis.color).controlSize(.large)
+              Button {
+                let p = NSOpenPanel()
+                p.canChooseDirectories = true
+                p.canChooseFiles = false
+                p.allowsMultipleSelection = true
+                if p.runModal() == .OK {
+                  resetScope(p.urls.map(\.path))
+                }
+              } label: {
+                Label(L("指定目录…", "Pick folder…"), systemImage: "folder.badge.plus")
+              }.controlSize(.large)
+            }
+          }
+          Text(
+            L("默认跳过系统与云盘目录，只读扫描不会自动删除任何文件", "Skips system & cloud folders. Read-only until you confirm.")
+          ).font(.caption2).foregroundStyle(.tertiary)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        Text(w.info).font(.callout).foregroundStyle(.secondary)
         let base = baseRows
         let dupGuides = guidanceMap(for: base)
         let results = FileFilter.apply(
@@ -415,6 +478,13 @@ struct FilesView: View {
         let safeBytes = base.filter {
           FileFilter.effectiveTier(for: $0, aiVerdicts: w.aiVerdicts, dupGuides: dupGuides) == "safe"
         }.reduce(Int64(0)) { $0 + max(0, $1.size) }
+        let cautionBytes = base.filter {
+          FileFilter.effectiveTier(for: $0, aiVerdicts: w.aiVerdicts, dupGuides: dupGuides) == "caution"
+        }.reduce(Int64(0)) { $0 + max(0, $1.size) }
+        let keepBytes = base.filter {
+          FileFilter.effectiveTier(for: $0, aiVerdicts: w.aiVerdicts, dupGuides: dupGuides) == "keep"
+        }.reduce(Int64(0)) { $0 + max(0, $1.size) }
+        let maxFileSize = results.map(\.size).max() ?? 0
         let catCounts = Dictionary(grouping: base, by: { FileFilter.category(for: $0) }).mapValues(\.count)
         let extCounts = Dictionary(
           grouping: base, by: { FileFilter.normalizedExtension(for: $0.path) }
@@ -424,46 +494,75 @@ struct FilesView: View {
           .sorted { (extCounts[$0] ?? 0) == (extCounts[$1] ?? 0) ? $0 < $1 : (extCounts[$0] ?? 0) > (extCounts[$1] ?? 0) }
           .prefix(10)
 
-        // 统一组合筛选栏：已选、建议分级、文件类别、常用/实际后缀
-        HStack(spacing: 8) {
-          Button {
-            w.onlySelected.toggle()
-          } label: {
-            Label(
-              L("仅看已选 (\(selectedInBase))", "Selected (\(selectedInBase))"),
-              systemImage: w.onlySelected ? "checkmark.circle.fill" : "checkmark.circle"
-            )
-            .font(.caption.weight(w.onlySelected ? .semibold : .regular))
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .foregroundStyle(w.onlySelected ? .white : (selectedInBase > 0 ? sea : .secondary))
-            .background(
-              w.onlySelected ? sea : (selectedInBase > 0 ? sea.opacity(0.11) : Color.secondary.opacity(0.09)),
-              in: Capsule())
-          }.buttonStyle(.plain)
+        // 统一紧凑筛选条（整合模式专属参数，窄屏横向滚动不裁剪）
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 6) {
+            Button {
+              w.onlySelected.toggle()
+            } label: {
+              Label(
+                L("已选 (\(selectedInBase))", "Selected (\(selectedInBase))"),
+                systemImage: w.onlySelected ? "checkmark.circle.fill" : "checkmark.circle"
+              )
+              .font(.caption.weight(w.onlySelected ? .semibold : .regular))
+              .padding(.horizontal, 10).padding(.vertical, 4)
+              .foregroundStyle(w.onlySelected ? .white : (selectedInBase > 0 ? sea : .secondary))
+              .background(
+                w.onlySelected ? sea : (selectedInBase > 0 ? sea.opacity(0.11) : Color.secondary.opacity(0.09)),
+                in: Capsule())
+            }.buttonStyle(.plain)
 
-          if w.mode == 6 || w.mode == 8 || canReviewGroup || !w.aiVerdicts.isEmpty {
-            let tierLabel: String = {
-              switch w.cacheTierFilter {
-              case "safe": return L("建议：可清·可删", "Tier: Safe")
-              case "caution": return L("建议：需复核", "Tier: Caution")
-              case "keep": return L("建议：保留", "Tier: Keep")
-              default: return L("建议：全部", "Tier: All")
+            if w.mode == 6 || w.mode == 8 || canReviewGroup || !w.aiVerdicts.isEmpty {
+              let tierLabel: String = {
+                switch w.cacheTierFilter {
+                case "safe": return L("建议：可清·可删", "Tier: Safe")
+                case "caution": return L("建议：需复核", "Tier: Caution")
+                case "keep": return L("建议：保留", "Tier: Keep")
+                default: return L("建议：全部", "Tier: All")
+                }
+              }()
+              Menu(tierLabel) {
+                ForEach(
+                  [
+                    ("all", L("全部 (\(base.count))", "All (\(base.count))")),
+                    ("safe", L("建议可清 / 可删 (\(safeCount))", "Safe / Delete (\(safeCount))")),
+                    ("caution", L("按需清理 / 需复核 (\(cautionCount))", "Caution / Review (\(cautionCount))")),
+                    ("keep", L("建议保留 (\(keepCount))", "Keep (\(keepCount))")),
+                  ],
+                  id: \.0
+                ) { key, title in
+                  Button {
+                    w.cacheTierFilter = key
+                  } label: {
+                    if w.cacheTierFilter == key {
+                      Label(title, systemImage: "checkmark")
+                    } else {
+                      Text(title)
+                    }
+                  }
+                }
+              }.controlSize(.small).fixedSize()
+            }
+
+            let activeCatLabel = FileCategory(rawValue: w.categoryFilter)?.label ?? FileCategory.all.label
+            Menu(L("类别：", "Type: ") + (w.categoryFilter == "all" ? L("全部", "All") : activeCatLabel)) {
+              Button {
+                w.categoryFilter = "all"
+              } label: {
+                if w.categoryFilter == "all" {
+                  Label(L("全部类别 (\(base.count))", "All types (\(base.count))"), systemImage: "checkmark")
+                } else {
+                  Text(L("全部类别 (\(base.count))", "All types (\(base.count))"))
+                }
               }
-            }()
-            Menu(tierLabel) {
-              ForEach(
-                [
-                  ("all", L("全部 (\(base.count))", "All (\(base.count))")),
-                  ("safe", L("建议可清 / 可删 (\(safeCount))", "Safe / Delete (\(safeCount))")),
-                  ("caution", L("按需清理 / 需复核 (\(cautionCount))", "Caution / Review (\(cautionCount))")),
-                  ("keep", L("建议保留 (\(keepCount))", "Keep (\(keepCount))")),
-                ],
-                id: \.0
-              ) { key, title in
+              Divider()
+              ForEach(FileCategory.allCases.filter { $0 != .all }, id: \.self) { cat in
+                let n = catCounts[cat] ?? 0
                 Button {
-                  w.cacheTierFilter = key
+                  w.categoryFilter = cat.rawValue
                 } label: {
-                  if w.cacheTierFilter == key {
+                  let title = "\(cat.label) (\(n))"
+                  if w.categoryFilter == cat.rawValue {
                     Label(title, systemImage: "checkmark")
                   } else {
                     Text(title)
@@ -471,70 +570,25 @@ struct FilesView: View {
                 }
               }
             }.controlSize(.small).fixedSize()
-          }
 
-          let activeCatLabel = FileCategory(rawValue: w.categoryFilter)?.label ?? FileCategory.all.label
-          Menu(L("类别：", "Type: ") + (w.categoryFilter == "all" ? L("全部", "All") : activeCatLabel)) {
-            Button {
-              w.categoryFilter = "all"
-            } label: {
-              if w.categoryFilter == "all" {
-                Label(L("全部类别 (\(base.count))", "All types (\(base.count))"), systemImage: "checkmark")
-              } else {
-                Text(L("全部类别 (\(base.count))", "All types (\(base.count))"))
-              }
-            }
-            Divider()
-            ForEach(FileCategory.allCases.filter { $0 != .all }, id: \.self) { cat in
-              let n = catCounts[cat] ?? 0
+            let activeExtLabel: String = {
+              if w.extFilter.isEmpty { return L("后缀：全部", "Ext: All") }
+              if w.extFilter == "<none>" { return L("后缀：无后缀", "Ext: None") }
+              return L("后缀：", "Ext: ") + ".\(w.extFilter)"
+            }()
+            Menu(activeExtLabel) {
               Button {
-                w.categoryFilter = cat.rawValue
+                w.extFilter = ""
               } label: {
-                let title = "\(cat.label) (\(n))"
-                if w.categoryFilter == cat.rawValue {
-                  Label(title, systemImage: "checkmark")
+                if w.extFilter.isEmpty {
+                  Label(L("全部后缀 (\(base.count))", "All extensions (\(base.count))"), systemImage: "checkmark")
                 } else {
-                  Text(title)
+                  Text(L("全部后缀 (\(base.count))", "All extensions (\(base.count))"))
                 }
               }
-            }
-          }.controlSize(.small).fixedSize()
-
-          let activeExtLabel: String = {
-            if w.extFilter.isEmpty { return L("后缀：全部", "Ext: All") }
-            if w.extFilter == "<none>" { return L("后缀：无后缀", "Ext: None") }
-            return L("后缀：", "Ext: ") + ".\(w.extFilter)"
-          }()
-          Menu(activeExtLabel) {
-            Button {
-              w.extFilter = ""
-            } label: {
-              if w.extFilter.isEmpty {
-                Label(L("全部后缀 (\(base.count))", "All extensions (\(base.count))"), systemImage: "checkmark")
-              } else {
-                Text(L("全部后缀 (\(base.count))", "All extensions (\(base.count))"))
-              }
-            }
-            Divider()
-            Section(L("常用后缀", "Common extensions")) {
-              ForEach(FileFilter.commonExtensions, id: \.self) { ext in
-                let n = extCounts[ext] ?? 0
-                Button {
-                  w.extFilter = ext
-                } label: {
-                  let title = ".\(ext) (\(n))"
-                  if w.extFilter == ext {
-                    Label(title, systemImage: "checkmark")
-                  } else {
-                    Text(title)
-                  }
-                }
-              }
-            }
-            if !extraExts.isEmpty {
               Divider()
-              Section(L("当前结果其他后缀", "Other in results")) {
-                ForEach(Array(extraExts), id: \.self) { ext in
+              Section(L("常用后缀", "Common extensions")) {
+                ForEach(FileFilter.commonExtensions, id: \.self) { ext in
                   let n = extCounts[ext] ?? 0
                   Button {
                     w.extFilter = ext
@@ -548,35 +602,93 @@ struct FilesView: View {
                   }
                 }
               }
-            }
-            if (extCounts["<none>"] ?? 0) > 0 {
-              Divider()
-              Button {
-                w.extFilter = "<none>"
-              } label: {
-                let title = L("无后缀 / 目录 (\(extCounts["<none>"] ?? 0))", "No ext / Folder (\(extCounts["<none>"] ?? 0))")
-                if w.extFilter == "<none>" {
-                  Label(title, systemImage: "checkmark")
-                } else {
-                  Text(title)
+              if !extraExts.isEmpty {
+                Divider()
+                Section(L("当前结果其他后缀", "Other in results")) {
+                  ForEach(Array(extraExts), id: \.self) { ext in
+                    let n = extCounts[ext] ?? 0
+                    Button {
+                      w.extFilter = ext
+                    } label: {
+                      let title = ".\(ext) (\(n))"
+                      if w.extFilter == ext {
+                        Label(title, systemImage: "checkmark")
+                      } else {
+                        Text(title)
+                      }
+                    }
+                  }
                 }
               }
+              if (extCounts["<none>"] ?? 0) > 0 {
+                Divider()
+                Button {
+                  w.extFilter = "<none>"
+                } label: {
+                  let title = L("无后缀 / 目录 (\(extCounts["<none>"] ?? 0))", "No ext / Folder (\(extCounts["<none>"] ?? 0))")
+                  if w.extFilter == "<none>" {
+                    Label(title, systemImage: "checkmark")
+                  } else {
+                    Text(title)
+                  }
+                }
+              }
+            }.controlSize(.small).fixedSize()
+
+            if w.mode == 8 {
+              Menu(L("≥ \(w.staleDays) 天", "\(w.staleDays)+ d")) {
+                ForEach([7, 14, 30, 45, 60, 90], id: \.self) { d in
+                  Button {
+                    w.staleDays = d
+                    w.search()
+                  } label: {
+                    if w.staleDays == d {
+                      Label(L("≥ \(d) 天", "\(d)+ days"), systemImage: "checkmark")
+                    } else {
+                      Text(L("≥ \(d) 天", "\(d)+ days"))
+                    }
+                  }
+                }
+              }.controlSize(.small).fixedSize().disabled(w.scanning)
+              Menu(L("≥ \(w.staleMinMB) MB", "\(w.staleMinMB)+ MB")) {
+                ForEach([10, 50, 100, 500], id: \.self) { mb in
+                  Button {
+                    w.staleMinMB = mb
+                    w.search()
+                  } label: {
+                    if w.staleMinMB == mb {
+                      Label(L("≥ \(mb) MB", "\(mb)+ MB"), systemImage: "checkmark")
+                    } else {
+                      Text(L("≥ \(mb) MB", "\(mb)+ MB"))
+                    }
+                  }
+                }
+              }.controlSize(.small).fixedSize().disabled(w.scanning)
+            } else if w.mode == 1 || w.mode == 7 {
+              Button(L("智能查找…", "Find AI…")) {
+                search = CopyReview.Search(rows: visibleRows, enabled: w.enabled, tasks: w.tasks)
+              }.controlSize(.small).fixedSize().disabled(w.scanning || visibleRows.count < 2)
+              Picker(L("写入", "Writes"), selection: $w.writer) {
+                Text(L("全部组", "All")).tag("")
+                ForEach(w.enabled, id: \.self) { name in Text(name).tag(name) }
+              }.controlSize(.small).fixedSize().onChange(of: w.enabled) { _, names in
+                if !names.contains(w.writer) { w.writer = "" }
+              }
             }
-          }.controlSize(.small).fixedSize()
 
-          if w.hasActiveFilters {
-            Button(L("重置筛选", "Reset")) {
-              w.resetFilters()
-            }.controlSize(.small)
-          }
+            if w.hasActiveFilters {
+              Button(L("重置", "Reset")) {
+                w.resetFilters()
+              }.controlSize(.small).fixedSize()
+            }
 
-          Spacer()
-          if (w.mode == 6 || w.mode == 8) && !safeBytes.description.isEmpty && safeCount > 0 {
-            Text(L("可清 \(bytes(safeBytes)) · ", "Safe \(bytes(safeBytes)) · "))
-              .font(.caption.weight(.medium)).foregroundStyle(sea).monospacedDigit()
+            if (w.mode == 6 || w.mode == 8) && safeCount > 0 {
+              Text(L("可清 \(bytes(safeBytes))", "Safe \(bytes(safeBytes))"))
+                .font(.caption.weight(.medium)).foregroundStyle(sea).monospacedDigit().fixedSize()
+            }
+            Text(L("\(results.count) / \(base.count)", "\(results.count) / \(base.count)"))
+              .font(.caption).foregroundStyle(.secondary).monospacedDigit().fixedSize()
           }
-          Text(L("显示 \(results.count) / \(base.count)", "\(results.count) / \(base.count)"))
-            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
 
         let selected = results.filter { w.selectedPaths.contains($0.path) }
@@ -606,23 +718,8 @@ struct FilesView: View {
             }
             if results.contains(where: { w.aiVerdicts[$0.path]?.action == .delete }) {
               Button(L("选「AI 建议可删」", "Select AI Deletable")) {
-                var picked = Set<String>()
                 let candidates = results.filter { w.aiVerdicts[$0.path]?.action == .delete }
-                if canReviewGroup {
-                  let allByGroup = Dictionary(grouping: w.rows.filter { $0.group > 0 }, by: \.group)
-                  var keptPerGroup = [Int: Int]()
-                  for r in candidates {
-                    if r.group > 0, let total = allByGroup[r.group]?.count {
-                      let used = keptPerGroup[r.group, default: 0]
-                      if used >= total - 1 { continue }
-                      keptPerGroup[r.group] = used + 1
-                    }
-                    picked.insert(r.path)
-                  }
-                } else {
-                  picked = Set(candidates.map(\.path))
-                }
-                w.selectedPaths = picked
+                w.selectedPaths = safeDeletableSelection(from: candidates)
               }.controlSize(.small).tint(sea)
             }
             if !selected.isEmpty {
@@ -670,7 +767,7 @@ struct FilesView: View {
             }.controlSize(.small).disabled(selected.isEmpty)
               .help(L("在访达中显示所选项目", "Reveal selected in Finder"))
           }
-          .padding(.horizontal, 10).padding(.vertical, 6)
+          .padding(.horizontal, 8).padding(.vertical, 4)
           .background(.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
         }
         if results.isEmpty {
@@ -687,13 +784,39 @@ struct FilesView: View {
           }.padding(.vertical, 8)
         }
         ScrollView {
-          LazyVStack(spacing: 8) {
+          LazyVStack(spacing: 6) {
+            // 将扫描摘要与空间占比彩条放入滚动区顶部：首屏可见，往下滚动立即让出全部视口
+            VStack(alignment: .leading, spacing: 6) {
+              Text(w.info).font(.caption).foregroundStyle(.secondary)
+              if safeBytes > 0 || cautionBytes > 0 || keepBytes > 0 {
+                HStack(spacing: 12) {
+                  ProportionalBar(
+                    segments: [
+                      BarSegment(id: "safe", label: L("可清/可删", "Safe"), value: safeBytes, color: sea),
+                      BarSegment(id: "caution", label: L("需复核", "Review"), value: cautionBytes, color: .orange),
+                      BarSegment(id: "keep", label: L("建议保留", "Keep"), value: keepBytes, color: .blue),
+                    ],
+                    barHeight: 7,
+                    showLegend: true)
+                  if safeBytes > 0 {
+                    HStack(spacing: 4) {
+                      Text(L("可释放约", "Reclaimable")).font(.caption2).foregroundStyle(.secondary)
+                      Text(bytes(safeBytes))
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(sea).monospacedDigit()
+                    }.fixedSize()
+                  }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+              }
+            }
             ForEach(results) { r in
               let cacheGuide = (w.mode == 6 || w.mode == 8) ? DeletionAdvice.forResultFile(r) : nil
               let dupGuide = canReviewGroup && r.group > 0 ? dupGuides[r.path] : nil
               let aiGuide = w.aiVerdicts[r.path]
               let isSelected = w.selectedPaths.contains(r.path)
-              HStack(spacing: 12) {
+              HStack(spacing: 10) {
                 Toggle(
                   "",
                   isOn: Binding(
@@ -704,10 +827,15 @@ struct FilesView: View {
                 ).toggleStyle(.checkbox).labelsHidden()
                   .accessibilityLabel(L("选择", "Select") + " " + URL(fileURLWithPath: r.path).lastPathComponent)
                 if r.group > 0 { Badge(text: "#\(r.group)", color: sea) }
-                if w.mode == 2 || w.mode == 4 { SweepThumb(path: r.path) }
-                VStack(alignment: .leading, spacing: 4) {
+                if w.mode == 2 || w.mode == 4 {
+                  SweepThumb(path: r.path)
+                } else {
+                  FileTypeIcon(path: r.path, detail: r.detail, size: 28)
+                }
+                VStack(alignment: .leading, spacing: 2) {
                   HStack(spacing: 6) {
-                    Text(URL(fileURLWithPath: r.path).lastPathComponent).font(.headline).lineLimit(1)
+                    Text(URL(fileURLWithPath: r.path).lastPathComponent)
+                      .font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
                       .truncationMode(.middle)
                     if let ai = aiGuide {
                       Badge(text: "\(ai.agent) · \(ai.action.label)", color: ai.action.color)
@@ -736,11 +864,18 @@ struct FilesView: View {
                     .truncationMode(.middle).help(r.path)
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                  Text(bytes(r.size)).monospacedDigit()
+                VStack(alignment: .trailing, spacing: 3) {
+                  Text(bytes(r.size)).font(.callout.weight(.medium)).monospacedDigit()
+                  if maxFileSize > 0 {
+                    MiniUsageBar(
+                      value: r.size, maxValue: maxFileSize,
+                      color: aiGuide?.action.color ?? cacheGuide?.tier.color ?? dupGuide?.tier.color ?? sea,
+                      height: 4)
+                    .frame(width: 68)
+                  }
                   Text(
                     Double(r.detail).map { dateLabel(Date(timeIntervalSince1970: $0)) } ?? r.detail
-                  ).font(.caption).foregroundStyle(.secondary)
+                  ).font(.caption2).foregroundStyle(.secondary)
                 }
                 if canReviewGroup && r.group > 0 {
                   Button(L("复核…", "Review…")) {
@@ -751,30 +886,30 @@ struct FilesView: View {
                     if review == nil {
                       w.info = L("分组不完整，请缩小范围重新扫描。", "Incomplete group. Narrow the search.")
                     }
-                  }
+                  }.controlSize(.small)
                 }
                 if !canReviewGroup {
-                  Button(L("移入废纸篓…", "Trash…")) { trashItem(r) }
+                  Button(L("移入废纸篓…", "Trash…")) { trashItem(r) }.controlSize(.small)
                 }
                 Button {
                   FinderActions.copy(r.path)
                 } label: {
                   Image(systemName: "doc.on.doc")
-                }.help(L("复制路径", "Copy path"))
+                }.controlSize(.small).help(L("复制路径", "Copy path"))
                 Button {
                   FinderActions.open(r.path, fileAllowed: true)
                 } label: {
                   Image(systemName: "folder")
-                }.help(L("在访达中显示", "Reveal in Finder"))
-              }.padding(12).background(
+                }.controlSize(.small).help(L("在访达中显示", "Reveal in Finder"))
+              }.padding(.horizontal, 10).padding(.vertical, 7).background(
                 (isSelected ? sea.opacity(0.11) : Color.secondary.opacity(0.07)),
-                in: RoundedRectangle(cornerRadius: 10))
+                in: RoundedRectangle(cornerRadius: 9))
             }
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
     }
-    .padding(24)
+    .padding(.horizontal, 16).padding(.vertical, 12)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .sheet(item: $search) { candidates in
       CopySearchView(search: candidates) { number in
@@ -788,23 +923,8 @@ struct FilesView: View {
       AgentJudgeView(request: req) { newVerdicts, selectDeletable in
         for (k, v) in newVerdicts { w.aiVerdicts[k] = v }
         if selectDeletable {
-          var picked = Set<String>()
           let deleteRows = req.rows.filter { newVerdicts[$0.path]?.action == .delete }
-          if canReviewGroup {
-            let allByGroup = Dictionary(grouping: w.rows.filter { $0.group > 0 }, by: \.group)
-            var countByGroup = [Int: Int]()
-            for r in deleteRows {
-              if r.group > 0, let total = allByGroup[r.group]?.count {
-                let used = countByGroup[r.group, default: 0]
-                if used >= total - 1 { continue }
-                countByGroup[r.group] = used + 1
-              }
-              picked.insert(r.path)
-            }
-          } else {
-            picked = Set(deleteRows.map(\.path))
-          }
-          w.selectedPaths = picked
+          w.selectedPaths = safeDeletableSelection(from: deleteRows)
         }
         w.saveCurrentMode()
         let agentName = newVerdicts.values.first?.agent ?? "Agent"

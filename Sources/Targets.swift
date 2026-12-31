@@ -58,7 +58,7 @@ struct Sample: Codable {
   // Old samples omit embedded browser caches. Keep them without reporting false growth.
   var includesBrowserCaches: Bool? = nil
   static func browserScope(_ id: String) -> Bool? {
-    workIDs.contains(id) || id == "com.openai.codex" ? true : nil
+    workIDs.contains(id) || id == "com.openai.codex" || VideoEditor(bundleID: id) != nil ? true : nil
   }
 }
 struct Prefs: Codable {
@@ -110,6 +110,10 @@ struct Prefs: Codable {
     }
     var ids = Set(defaults.map(\.id))
     for var other in saved where !other.builtIn && !removed.contains(other.id) && ids.insert(other.id).inserted {
+      if let editor = VideoEditor(bundleID: other.id), !other.app.isEmpty,
+         other.name == url(other.app).deletingPathExtension().lastPathComponent {
+        other.name = editor.displayName
+      }
       other.mode = 0
       agents.append(other)
     }
@@ -219,6 +223,90 @@ func workspaceProcessCacheRoots(cwds: [String]) -> [Root] {
   return result
 }
 
+// The application bundle and its data directory can have different names.
+// Only identify known data leaves. Never offer new locations for removal.
+enum VideoEditor: String {
+  case jianying = "JianyingPro", capcut = "CapCut"
+
+  init?(bundleID: String) {
+    switch bundleID.lowercased() {
+    case "com.lemon.lvpro": self = .jianying
+    case "com.lemon.lvoverseas", "com.lemon.capcut": self = .capcut
+    default: return nil
+    }
+  }
+
+  var displayName: String { self == .jianying ? L("剪映专业版", "Jianying Pro") : rawValue }
+}
+
+func appDataRoots(_ agent: Agent, userHome: String = home) -> [Root] {
+  guard !agent.builtIn, !agent.app.isEmpty,
+        agent.id.range(of: "^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$", options: .regularExpression) != nil
+  else { return [] }
+  var result = [Root]()
+  func watch(_ path: String, _ label: String) {
+    guard isDir(path), safePath(path) else { return }
+    result.append(Root(path: path, title: label, kind: .watch))
+  }
+  let library = userHome + "/Library"
+  let sandbox = library + "/Containers/" + agent.id + "/Data"
+  let editor = VideoEditor(bundleID: agent.id)
+  let cache = L("应用缓存", "App cache")
+  let logs = L("运行日志", "Logs")
+  let web = L("网页缓存", "Web cache")
+  func editorFolders(_ base: String) {
+    guard isDir(base), safePath(base) else { return }
+    watch(base + "/Cache", L("剪辑缓存", "Editing cache"))
+    watch(base + "/Proxy", L("代理缓存", "Proxy cache"))
+    watch(base + "/SupplysStore", L("素材资源 · 仅监控", "Resource library · watch only"))
+    watch(base + "/Log", logs)
+    watch(base + "/Logs", logs)
+    for leaf in ["Cache", "GPUCache", "Code Cache", "ShaderCache", "GrShaderCache", "GraphiteDawnCache"] {
+      watch(base + "/CEF/" + leaf, web + " · " + leaf)
+    }
+  }
+  if let editor {
+    for prefix in [userHome + "/Movies", library + "/Application Support"] {
+      editorFolders(prefix + "/" + editor.rawValue + "/User Data")
+    }
+  }
+  let appName = url(agent.app).deletingPathExtension().lastPathComponent
+  var names: Set<String> = [appName, agent.id]
+  if let editor { names.insert(editor.rawValue) }
+  if let bundle = Bundle(path: agent.app), bundle.bundleIdentifier == agent.id {
+    for key in ["CFBundleName", "CFBundleDisplayName", "CFBundleExecutable"] {
+      if let name = bundle.object(forInfoDictionaryKey: key) as? String,
+         name.count >= 2, !name.hasPrefix("."), !name.contains("/"), !name.contains("..") {
+        names.insert(name)
+      }
+    }
+  }
+  for name in names.sorted() where !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") {
+    let support = library + "/Application Support/" + name
+    if name != appName && name != agent.id {
+      watch(library + "/Caches/" + name, cache)
+      watch(library + "/Logs/" + name, logs)
+      for (leaf, title) in desktopRules { watch(support + "/" + leaf, title) }
+    }
+    for suffix in ["Default", "User Data/Default", "User Data"] {
+      let profile = support + "/" + suffix
+      guard isDir(profile), safePath(profile) else { continue }
+      for (leaf, title) in desktopRules { watch(profile + "/" + leaf, title) }
+    }
+  }
+  // Avoid asking for another app's protected container when external data is available.
+  if result.isEmpty && isDir(sandbox) && safePath(sandbox) {
+    watch(sandbox + "/Library/Caches", cache)
+    watch(sandbox + "/Library/Logs", logs)
+    if let editor {
+      for prefix in ["/Movies/", "/Library/Application Support/"] {
+        editorFolders(sandbox + prefix + editor.rawValue + "/User Data")
+      }
+    }
+  }
+  return result
+}
+
 func candidates(_ a: Agent) -> [Root] {
   var list = [Root]()
   func add(_ path: String, _ title: String, _ kind: Kind = .watch) {
@@ -298,6 +386,7 @@ func candidates(_ a: Agent) -> [Root] {
     add(home + "/Library/Logs/" + name, L("应用日志", "App logs"), a.builtIn ? .logs : .watch)
     add(support + "/logs", L("运行日志", "Logs"), a.builtIn ? .logs : .watch)
   }
+  list += appDataRoots(a)
   for p in a.extra { add(p, L("自选目录", "Custom folder")) }
   return list
 }
@@ -321,7 +410,8 @@ func application(_ path: String) -> Agent? {
     !sweepIDs.contains(id), id != Bundle.main.bundleIdentifier
   else { return nil }
   return Agent(
-    id: id, name: url(path).deletingPathExtension().lastPathComponent, app: path, mode: 0,
+    id: id, name: VideoEditor(bundleID: id)?.displayName ?? url(path).deletingPathExtension().lastPathComponent,
+    app: path, mode: 0,
     builtIn: false)
 }
 func discover(_ known: Set<String>) -> [Agent] {

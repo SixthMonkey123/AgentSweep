@@ -28,3 +28,8 @@ On Mac, each direct call requires approval. The native Codex CLI sends the previ
 使用选择和 1 年期离线授权码仅保存在本地，验证（含到期日校验）不联网。点击「申请商用/转售授权」会打开系统浏览器。仅在用户主动提交申请时，官网私有台账才会保存所填的使用主体、商务联系方式（微信号/邮箱/电话，用于核验与报价）、授权用途、规模/备注（选填）、提交时间、条款版本（PJ-1.2）及随机请求编号。服务不会自动签发商用授权码，也不读取本地项目文件或设备编号。在许可方审批前，可凭申请回执中的撤销凭据随时撤销申请并删除记录。
 
 The app stores your selection and 1-year license code locally and verifies signatures and expiry dates offline. Choosing to request a license opens your default browser. Only when you submit an inquiry does the website store your entity name, business contact (WeChat/email/phone for quoting), requested scope, optional note, timestamp, terms version (PJ-1.2), and random request ID in a private ledger. The server never auto-issues commercial codes and never reads local project files or device IDs. Pending applications may be withdrawn and deleted using the request ID on the registration page.
+
+
+Windows 的应用路径设置保存在本机用户目录的 %LOCALAPPDATA%\PineJetty\app-paths.json，仅用于本地监控。
+
+Windows stores manual app paths locally in %LOCALAPPDATA%\PineJetty\app-paths.json for monitoring.

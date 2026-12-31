@@ -171,14 +171,22 @@ struct DeletionAdvice {
 struct FolderRow: View {
   let row: Row
   var staleDays: Int = 45
+  var maxRowSize: Int64 = 0
   @State private var hover = false
   var body: some View {
     let guide = DeletionAdvice.forRoot(row.root)
     Button {
       FinderActions.open(row.id)
     } label: {
-      HStack(spacing: 9) {
-        Image(systemName: hover ? "folder.fill" : "folder").foregroundStyle(sea).font(.title3)
+      HStack(spacing: 10) {
+        ZStack {
+          RoundedRectangle(cornerRadius: 8)
+            .fill(guide.tier.color.opacity(hover ? 0.22 : 0.13))
+            .frame(width: 34, height: 34)
+          Image(systemName: hover ? "folder.fill" : "folder")
+            .foregroundStyle(guide.tier.color)
+            .font(.system(size: 15, weight: .semibold))
+        }
         VStack(alignment: .leading, spacing: 4) {
           HStack(spacing: 6) {
             Text(row.root.title).fontWeight(.medium).lineLimit(1)
@@ -186,21 +194,31 @@ struct FolderRow: View {
           }
           Text(guide.reason).font(.caption).foregroundStyle(.secondary)
             .lineLimit(1).truncationMode(.tail).help(guide.reason)
-          if row.staleSize >= 100_000_000 {
-            Text(
-              L("长期未用 ", "Untouched ") + bytes(row.staleSize)
-                + L(" · 超过 \(staleDays) 天未打开", " · \(staleDays)+ days")
-            ).font(.caption).foregroundStyle(.orange)
+          HStack(spacing: 8) {
+            if row.staleSize >= 100_000_000 {
+              Text(
+                L("长期未用 ", "Untouched ") + bytes(row.staleSize)
+                  + L(" · \(staleDays)+ 天", " · \(staleDays)+d")
+              ).font(.caption2).foregroundStyle(.orange)
+            }
+            if row.repeatBytes > 0 {
+              Text(
+                L("疑似重复 ", "Dup ~") + bytes(row.repeatBytes)
+              ).font(.caption2).foregroundStyle(.orange)
+            }
+            Text((row.id as NSString).abbreviatingWithTildeInPath)
+              .lineLimit(1).truncationMode(.middle).font(.caption2).foregroundStyle(.tertiary)
           }
-          if row.repeatBytes > 0 {
-            Text(
-              L("疑似重复素材 ", "Possible duplicates ") + bytes(row.repeatBytes)
-                + L(" · 按文件名和大小估算", " · by name and size")
-            ).font(.caption).foregroundStyle(.orange)
-          }
-          Text((row.id as NSString).abbreviatingWithTildeInPath)
-            .lineLimit(1).truncationMode(.middle).font(.caption2).foregroundStyle(.tertiary)
         }.frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .trailing, spacing: 4) {
+          Text(bytes(row.size)).font(.callout.weight(.medium)).monospacedDigit()
+          if maxRowSize > 0 {
+            MiniUsageBar(
+              value: row.size, maxValue: maxRowSize, color: guide.tier.color, height: 4
+            )
+            .frame(width: 78)
+          }
+        }.frame(width: 86, alignment: .trailing)
         if row.incomplete {
           Badge(text: L("部分跳过", "Partial"))
         } else if row.ready > 0 {
@@ -210,15 +228,16 @@ struct FolderRow: View {
             text: row.root.kind == .watch
               ? L("仅监控", "Watch only") : row.size == 0 ? L("空", "Empty") : L("保护中", "Protected"))
         }
-        Text(bytes(row.size)).monospacedDigit().frame(width: 82, alignment: .trailing)
-        Label(L("打开文件夹", "Open folder"), systemImage: "arrow.up.forward").font(
-          .callout.weight(.medium)
+        Label(L("打开", "Open"), systemImage: "arrow.up.forward").font(
+          .caption.weight(.semibold)
         )
         .foregroundStyle(sea).fixedSize().padding(.horizontal, 9).padding(.vertical, 6)
-        .background(sea.opacity(hover ? 0.18 : 0.09), in: RoundedRectangle(cornerRadius: 7))
+        .background(sea.opacity(hover ? 0.20 : 0.10), in: RoundedRectangle(cornerRadius: 7))
       }
-      .padding(.horizontal, 6).padding(.vertical, 11)
-      .background(sea.opacity(hover ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 9))
+      .padding(.horizontal, 8).padding(.vertical, 10)
+      .background(
+        hover ? sea.opacity(0.06) : Color.secondary.opacity(0.025),
+        in: RoundedRectangle(cornerRadius: 10))
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

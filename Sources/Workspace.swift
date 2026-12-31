@@ -487,6 +487,7 @@ final class Workspace: ObservableObject {
 struct WorkspaceView: View {
   @ObservedObject var m: Model
   @ObservedObject var w: Workspace
+  @State private var showFleet = true
   var inset: CGFloat = 12
   func install(in window: NSWindow) {
     // Let AppKit lay out the traffic lights, including zoom and full-screen transitions.
@@ -506,13 +507,13 @@ struct WorkspaceView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack {
+      HStack(spacing: 10) {
         Picker("", selection: $w.page) {
           Text(L("缓存监控", "Storage")).tag(0)
           Text(L("任务看板", "Tasks")).tag(1)
           Text(L("磁盘管理", "Disk Management")).tag(2)
         }.pickerStyle(.segmented).labelsHidden().fixedSize()
-        Spacer()
+        Spacer(minLength: 8)
         if w.scanning { ProgressView().controlSize(.small) }
         Button {
           w.page = 1
@@ -520,6 +521,14 @@ struct WorkspaceView: View {
           Label(
             L("\(w.tasks.count) 个会话", "\(w.tasks.count) sessions"), systemImage: "rectangle.stack")
         }.buttonStyle(.plain)
+        Divider().frame(height: 16)
+        HStack(spacing: 5) {
+          PineMark(size: 18)
+          Text(L("青松坞", "PineJetty"))
+            .font(.system(size: 12.5, weight: .bold))
+            .lineLimit(1)
+        }
+        .fixedSize()
         UsageLogButton(model: m) { id in
           if let id { m.selection = id }
           w.page = 0
@@ -572,116 +581,244 @@ struct WorkspaceView: View {
   }
 
   var taskView: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Text(L("任务看板", "Task activity")).font(.title.bold())
+    let filterColors: [Color] = [sea, .orange, .blue, .yellow, sea]
+    let filterIcons = ["square.grid.2x2.fill", "hand.raised.fill", "bolt.fill", "questionmark.circle.fill", "checkmark.circle.fill"]
+    return VStack(alignment: .leading, spacing: 9) {
+      HStack(spacing: 10) {
+        Text(L("任务看板", "Task activity")).font(.title3.bold())
+        let needsYou = w.tasks.filter { $0.group == 1 }.count
+        if needsYou > 0 {
+          Badge(text: L("\(needsYou) 项待处理", "\(needsYou) need you"), color: .orange)
+        }
         Spacer()
-        Button(L("刷新", "Refresh")) { w.poll() }.disabled(w.changing)
+        if w.protect {
+          Label(L("任务运行中 · 已暂停自动清理", "Auto-clean paused"), systemImage: "shield.lefthalf.filled")
+            .font(.caption).foregroundStyle(.orange)
+            .padding(.horizontal, 9).padding(.vertical, 3.5)
+            .background(.orange.opacity(0.11), in: Capsule())
+        }
+        Button {
+          showFleet.toggle()
+        } label: {
+          Label(
+            showFleet ? L("收起接入", "Hide agents") : L("接入管理", "Agents"),
+            systemImage: showFleet ? "chevron.up" : "chevron.down")
+        }.controlSize(.small)
+        Button {
+          w.poll()
+        } label: {
+          Label(L("刷新", "Refresh"), systemImage: "arrow.clockwise")
+        }.disabled(w.changing).controlSize(.small)
       }
-      Text(
-        L(
-          "勾选表示已配置，收到信号后才显示任务。本轮结束不代表任务成功。",
-          "Checks indicate configuration. Ended means the turn stopped.")
-      ).foregroundStyle(.secondary)
-      HStack {
-        ForEach(agents, id: \.self) { a in
-          Button {
-            w.toggle(a)
-          } label: {
-            Label(
-              a == "WorkBuddyAI" ? "WorkBuddy AI" : a,
-              systemImage: w.enabled.contains(a) ? "checkmark.circle.fill" : "plus.circle")
-          }.disabled(w.changing).foregroundStyle(w.enabled.contains(a) ? sea : .secondary)
+
+      // 紧凑单行 Agent 舰队接入条（可一键收起释放更多列表高度）
+      if showFleet {
+        HStack(spacing: 7) {
+          ForEach(agents, id: \.self) { a in
+            let connected = w.enabled.contains(a)
+            let activeCount = w.tasks.filter { $0.source == a && $0.group <= 2 }.count
+            let displayName = a == "WorkBuddyAI" ? "WorkBuddy AI" : a
+            Button {
+              w.toggle(a)
+            } label: {
+              HStack(spacing: 7) {
+                AgentAvatar(
+                  source: a, size: 22,
+                  badgeColor: connected ? (activeCount > 0 ? .blue : sea) : .secondary.opacity(0.45))
+                Text(displayName).font(.caption.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                if connected {
+                  Text(activeCount > 0 ? "\(activeCount)" : "✓")
+                    .font(.system(size: 10, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(activeCount > 0 ? .blue : sea)
+                }
+              }
+              .padding(.horizontal, 8).padding(.vertical, 5)
+              .frame(minWidth: 0, maxWidth: .infinity)
+              .background(
+                connected ? sea.opacity(0.09) : Color.secondary.opacity(0.055),
+                in: RoundedRectangle(cornerRadius: 9))
+              .overlay(
+                RoundedRectangle(cornerRadius: 9)
+                  .strokeBorder(
+                    connected ? sea.opacity(0.40) : Color.secondary.opacity(0.16),
+                    lineWidth: connected ? 1.2 : 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(w.changing)
+            .help(
+              connected
+                ? L("\(displayName) 已接入（点击断开）", "\(displayName) connected (click to disconnect)")
+                : L("点击接入 \(displayName)", "Connect \(displayName)"))
+          }
         }
       }
-      if !w.problem.isEmpty { Text(w.problem).foregroundStyle(.orange) }
-      Picker("", selection: $w.filter) {
+
+      if !w.problem.isEmpty {
+        HStack(spacing: 6) {
+          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+          Text(w.problem).font(.callout).foregroundStyle(.orange)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+      }
+
+      // 彩色胶囊状态筛选栏
+      HStack(spacing: 6) {
         ForEach(w.groups.indices, id: \.self) { idx in
           let count = idx == 0 ? w.tasks.count : w.tasks.filter { $0.group == idx }.count
-          Text("\(w.groups[idx])  \(count)").tag(idx)
+          let active = w.filter == idx
+          let tint = filterColors[idx]
+          Button {
+            w.filter = idx
+          } label: {
+            HStack(spacing: 4) {
+              Image(systemName: filterIcons[idx]).font(.system(size: 10, weight: .semibold))
+              Text(w.groups[idx]).font(.caption.weight(active ? .semibold : .medium))
+              Text("\(count)")
+                .font(.system(size: 10, weight: .bold))
+                .monospacedDigit()
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(active ? Color.white.opacity(0.24) : tint.opacity(0.15), in: Capsule())
+            }
+            .foregroundStyle(active ? .white : (idx == 3 ? .primary : tint))
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(active ? tint : tint.opacity(0.10), in: Capsule())
+          }.buttonStyle(.plain)
         }
-      }.pickerStyle(.segmented).labelsHidden()
+        Spacer()
+      }
+
       if w.tasks.isEmpty {
-        ContentUnavailableView(
-          L("等待新任务", "Waiting for tasks"), systemImage: "bell.badge",
-          description: Text(
-            L(
-              "接入后在原应用开启新会话。Codex 需要审核 Hooks。",
-              "Start a new session after connecting. Review hooks in Codex."))
-        )
+        VStack(spacing: 18) {
+          ZStack {
+            Circle().fill(sea.opacity(0.10)).frame(width: 72, height: 72)
+            Image(systemName: "rectangle.stack.badge.person.crop")
+              .font(.system(size: 30, weight: .medium)).foregroundStyle(sea)
+          }
+          VStack(spacing: 4) {
+            Text(L("等待新的 Agent 会话", "Waiting for Agent sessions"))
+              .font(.title3.bold())
+            Text(L("接入上方任意 Agent 后，在原应用开启新任务即可实时同步状态", "Connect an Agent above, then start a session to track live progress."))
+              .font(.callout).foregroundStyle(.secondary)
+          }
+          HStack(spacing: 10) {
+            taskGuideStep("1", "cursorarrow.click.2", .blue, L("点击接入 Agent", "Connect Agent"), L("合并本地 Hook 回调", "Adds safe local hooks"))
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+            taskGuideStep("2", "play.circle.fill", .orange, L("开启新会话", "Start a session"), L("在原应用正常干活", "Work normally in the app"))
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+            taskGuideStep("3", "bell.badge.fill", sea, L("实时提醒与归档", "Live alerts"), L("桌面浮窗即时提醒", "Instant desktop alerts"))
+          }
+          .frame(maxWidth: 680)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if w.filtered.isEmpty {
         ContentUnavailableView(L("这个分类暂无任务", "No tasks here"), systemImage: "checkmark.circle")
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         ScrollView {
-          LazyVStack(spacing: 10) {
-            ForEach(w.filtered) { t in
-              HStack(spacing: 14) {
-                Image(
-                  systemName: [
-                    "waiting": "hand.raised.fill", "failed": "exclamationmark.circle.fill",
-                    "ended": "checkmark.circle.fill", "interrupted": "stop.circle",
-                    "checking": "clock", "running": "play.circle.fill",
-                  ][t.status] ?? "questionmark.circle"
-                )
-                .foregroundStyle(t.color).font(.title3).frame(width: 22)
-                VStack(alignment: .leading, spacing: 5) {
-                  Text(t.name + " · " + (t.cwd.isEmpty ? String(t.key.prefix(7)) : t.folder)).font(
-                    .headline
-                  ).lineLimit(1).truncationMode(.middle)
-                  Text(
-                    t.signal + "  ·  " + dateLabel(Date(timeIntervalSince1970: Double(t.time)))
-                      + "   " + t.cwd
-                  )
-                  .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(t.cwd)
-                }
-                Spacer()
-                Badge(text: t.label, color: t.color)
-                if !t.outputs.isEmpty {
-                  Menu(L("写入记录", "Writes")) {
-                    ForEach(t.outputs, id: \.self) { file in
-                      Button(file) { FinderActions.open(file, fileAllowed: true) }
-                    }
-                  }.fixedSize()
-                }
-                if !t.cwd.isEmpty {
-                  Button(L("同期文件", "Related files")) { w.related(t) }.disabled(w.scanning)
-                  Button {
-                    FinderActions.open(t.cwd)
-                  } label: {
-                    Image(systemName: "folder")
-                  }
-                }
-                Button(L("打开应用", "Open app")) {
-                  let name =
-                    ["Codex": "ChatGPT", "DeepSeek": "DeepSeek Harness"][t.source] ?? t.name
-                  if !NSWorkspace.shared.open(
-                    URL(fileURLWithPath: "/Applications/" + name + ".app"))
-                  {
-                    ask(t.name, L("请从应用程序打开", "Open manually from Applications"))
-                  }
-                }
-                if ["ended", "unknown", "failed", "interrupted"].contains(t.status) {
-                  Button {
-                    w.poll(["dismiss", t.key])
-                  } label: {
-                    Image(systemName: "xmark")
-                  }.disabled(w.changing).help(L("移出看板", "Dismiss"))
-                }
-              }.padding(14).background(
-                .secondary.opacity(0.075), in: RoundedRectangle(cornerRadius: 12))
-            }
-          }
+          taskRows
         }
       }
-      if w.protect {
-        Text(
-          L(
-            "任务运行或状态未确认，已暂停自动清理。", "Automatic cleanup paused while tasks are active or unconfirmed."
-          )
-        ).font(.caption)
+    }.padding(20)
+  }
+
+  private var taskRows: some View {
+    LazyVStack(spacing: 6) {
+      ForEach(w.filtered) { t in
+        HStack(spacing: 0) {
+          RoundedRectangle(cornerRadius: 2)
+            .fill(t.color)
+            .frame(width: 4)
+            .padding(.vertical, 6)
+            .padding(.leading, 5)
+          HStack(spacing: 10) {
+            AgentAvatar(source: t.source, size: 30, badgeColor: t.color)
+            VStack(alignment: .leading, spacing: 2) {
+              HStack(spacing: 6) {
+                Text(t.name + " · " + (t.displayTitle.isEmpty ? String(t.key.prefix(7)) : t.displayTitle))
+                  .font(.system(size: 13.5, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+                Badge(text: t.label, color: t.color)
+              }
+              HStack(spacing: 8) {
+                Label(t.signal, systemImage: "dot.radiowaves.left.and.right")
+                  .font(.caption2).foregroundStyle(.secondary)
+                Text(dateLabel(Date(timeIntervalSince1970: Double(t.time))))
+                  .font(.caption2).foregroundStyle(.secondary)
+                if !t.cwd.isEmpty {
+                  Text((t.cwd as NSString).abbreviatingWithTildeInPath)
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .lineLimit(1).truncationMode(.middle).help(t.cwd)
+                }
+              }
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
+              if !t.outputs.isEmpty {
+                Menu {
+                  ForEach(t.outputs, id: \.self) { file in
+                    Button(file) { FinderActions.open(file, fileAllowed: true) }
+                  }
+                } label: {
+                  Label(L("写入(\(t.outputs.count))", "Writes(\(t.outputs.count))"), systemImage: "doc.badge.gearshape")
+                }.controlSize(.small).fixedSize()
+              }
+              if !t.cwd.isEmpty {
+                Button(L("同期文件", "Related")) { w.related(t) }
+                  .controlSize(.small).disabled(w.scanning)
+                Button {
+                  FinderActions.open(t.cwd)
+                } label: {
+                  Image(systemName: "folder")
+                }.controlSize(.small).help(L("在访达中打开", "Open in Finder"))
+              }
+              Button {
+                let name =
+                  ["Codex": "ChatGPT", "DeepSeek": "DeepSeek Harness"][t.source] ?? t.name
+                if !NSWorkspace.shared.open(
+                  URL(fileURLWithPath: "/Applications/" + name + ".app"))
+                {
+                  ask(t.name, L("请从应用程序打开", "Open manually from Applications"))
+                }
+              } label: {
+                Image(systemName: "arrow.up.forward.app")
+              }.controlSize(.small).help(L("打开应用", "Open app"))
+              if ["ended", "unknown", "failed", "interrupted"].contains(t.status) {
+                Button {
+                  w.poll(["dismiss", t.key])
+                } label: {
+                  Image(systemName: "xmark")
+                }.controlSize(.small).disabled(w.changing).help(L("移出看板", "Dismiss"))
+              }
+            }
+          }
+          .padding(.horizontal, 12).padding(.vertical, 11)
+        }
+        .background(.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+          RoundedRectangle(cornerRadius: 12)
+            .strokeBorder(t.group == 1 ? Color.orange.opacity(0.32) : Color.primary.opacity(0.06), lineWidth: 1))
       }
-    }.padding(24)
+    }
+  }
+
+  private func taskGuideStep(
+    _ num: String, _ icon: String, _ color: Color, _ title: String, _ subtitle: String
+  ) -> some View {
+    HStack(spacing: 9) {
+      ZStack {
+        Circle().fill(color.opacity(0.15)).frame(width: 34, height: 34)
+        Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(color)
+      }
+      VStack(alignment: .leading, spacing: 1) {
+        Text("\(num). \(title)").font(.caption.weight(.semibold)).lineLimit(1)
+        Text(subtitle).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(10)
+    .frame(minWidth: 0, maxWidth: .infinity)
+    .background(color.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
   }
 }
