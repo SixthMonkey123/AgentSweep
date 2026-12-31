@@ -1,5 +1,7 @@
 # 青松坞 PineJetty
 
+Storage monitoring covers WeChat, QQ, Lark, Chrome, Edge, WPS and other common apps. Totals include recognized caches. New locations are measured using file metadata only. Chats, browser profiles and work files are excluded from cleanup. On macOS, select an app in Discovered or use +. Windows checks standard locations automatically. Use App paths to select a relocated data directory. Access restrictions or nonstandard locations can limit the reported total.
+
 Jianying Pro and CapCut monitors detect editing caches, web caches, resource libraries and logs. Drafts are excluded by default. New locations are watch-only.
 
 On Windows, use Storage → App paths. Select or type the app name, browse to a cache folder on a local drive and save to override its detected locations. For Jianying, choose the folder containing User Data, User Data itself or a specific Cache folder. Restore defaults resumes automatic discovery. Overrides persist locally even when monitoring is stopped.
@@ -10,7 +12,7 @@ On Windows, use Storage → App paths. Select or type the app name, browse to a 
 
 PineJetty is a local macOS and Windows desktop utility. It monitors folders used by WorkBuddy CN and Global, Doubao, Codex / ChatGPT, Antigravity and DeepSeek Harness. Add apps or folders without granting cleanup access. Both macOS and Windows include the task board, 9-mode disk manager, 4-way filters, safe Recycle Bin/Trash cleanup, 7-day storage history, and universal BYOK Agent review.
 
-## PineJetty 1.3.3
+## PineJetty 1.5.5
 
 - **Windows recovery improvements.** Deep review saves the restore manifest before moving files. If recycling fails and the original name is taken, both copies are kept and the staging folder is shown.
 - **Quiet storage alerts.** Open Storage activity in the upper right to see usage and growth alerts by time. A dot indicates unread messages.

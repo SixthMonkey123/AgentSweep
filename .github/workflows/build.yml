@@ -21,6 +21,11 @@ jobs:
           cp Runtime/*.dylib "$RUNNER_TEMP/"
           swiftc -swift-version 5 $(find Sources -name '*.swift' ! -name main.swift) Tests/RegistrationTests.swift -o "$RUNNER_TEMP/test-monitors"
           "$RUNNER_TEMP/test-monitors"
+      - name: Test app storage and cache classification
+        run: |
+          cp Resources/CommonApps.json "$RUNNER_TEMP/"
+          swiftc -swift-version 5 $(find Sources -name '*.swift' ! -name main.swift) Tests/AppPathTests.swift -o "$RUNNER_TEMP/test-paths"
+          "$RUNNER_TEMP/test-paths"
       - name: Test upgrade and settings migration
         run: |
           swiftc -swift-version 5 $(find Sources -name '*.swift' ! -name main.swift) Tests/UpgradeTests.swift -o "$RUNNER_TEMP/test-upgrade"
@@ -61,3 +66,4 @@ jobs:
             if ($errors) { throw $errors }
           }
           & ./Tests/Review.ps1
+          & ./Tests/AppPaths.ps1

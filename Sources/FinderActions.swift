@@ -60,6 +60,11 @@ struct DeletionAdvice {
   let reason: String
 
   static func forRoot(_ root: Root) -> DeletionAdvice {
+    if root.appStorage {
+      return DeletionAdvice(tier: .keep, reason: L(
+        "仅统计大小，不清理应用数据、聊天记录或离线文件。",
+        "Watch only. App data, messages and offline files are excluded from cleanup."))
+    }
     let last = url(root.path).lastPathComponent
     if root.path.hasSuffix("/.ollama/models") || root.path.contains("/.ollama/models/") {
       return DeletionAdvice(tier: .caution, reason: L(
@@ -192,8 +197,15 @@ struct FolderRow: View {
             Text(row.root.title).fontWeight(.medium).lineLimit(1)
             Badge(text: guide.tier.label, color: guide.tier.color)
           }
-          Text(guide.reason).font(.caption).foregroundStyle(.secondary)
-            .lineLimit(1).truncationMode(.tail).help(guide.reason)
+          if row.root.appStorage && !row.root.cacheTree {
+            Text(L("缓存 \(bytes(row.cacheSize)) · 其他数据 \(bytes(row.size - row.cacheSize)) · 仅监控",
+                   "Cache \(bytes(row.cacheSize)) · Other data \(bytes(row.size - row.cacheSize)) · Watch only"))
+              .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(guide.reason)
+          }
+          if !row.root.appStorage || row.root.cacheTree {
+            Text(guide.reason).font(.caption).foregroundStyle(.secondary)
+              .lineLimit(1).truncationMode(.tail).help(guide.reason)
+          }
           HStack(spacing: 8) {
             if row.staleSize >= 100_000_000 {
               Text(

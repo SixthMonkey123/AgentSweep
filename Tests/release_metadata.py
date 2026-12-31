@@ -51,7 +51,7 @@ for arg in sys.argv[1:]:
         check(package.testzip() is None, "damaged file in " + arg)
         is_windows = "agentsweep-core.exe" in package.namelist()
         prefix = "" if is_windows else "PineJetty.app/Contents/Resources/"
-        for file in ("LICENSE", "NOTICE.md", "Resources/LICENSES.txt", "Resources/RustNotices.txt"):
+        for file in ("LICENSE", "NOTICE.md", "Resources/LICENSES.txt", "Resources/CommonApps.json", "Resources/RustNotices.txt"):
             check(package.read(prefix + Path(file).name) == (root / file).read_bytes(), file)
         lib = "pinejetty_license.dll" if is_windows else "libpinejetty_license.dylib"
         path = lib if is_windows else "PineJetty.app/Contents/MacOS/" + lib

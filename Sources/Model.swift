@@ -247,9 +247,14 @@ final class Model: ObservableObject {
       }
     }
   }
+  private func storageScope(_ agent: Agent?) -> Bool? {
+    guard let agent, !agent.builtIn, !agent.app.isEmpty, VideoEditor(bundleID: agent.id) == nil else { return nil }
+    return true
+  }
   func comparableHistory(_ id: String) -> [Sample] {
+    let storage = storageScope(prefs.agents.first { $0.id == id })
     let scope = Sample.browserScope(id)
-    return (prefs.history[id] ?? []).filter { $0.includesBrowserCaches == scope }
+    return (prefs.history[id] ?? []).filter { $0.includesAppStorage == storage && $0.includesBrowserCaches == scope }
   }
   func delta(_ id: String, _ hours: Double) -> Int64 {
     let samples = comparableHistory(id)
@@ -294,11 +299,11 @@ final class Model: ObservableObject {
       var points = prefs.history[a.id] ?? []
       let old = points.last?.size ?? 0
       let scope = Sample.browserScope(a.id)
-      if points.isEmpty || points.last?.includesBrowserCaches != scope
+      if points.isEmpty || points.last?.includesAppStorage != storageScope(a) || points.last?.includesBrowserCaches != scope
         || now.timeIntervalSince(points.last!.date) >= 300
         || abs(old - report.size) > 50_000_000
       {
-        points.append(Sample(date: now, size: report.size, includesBrowserCaches: scope))
+        points.append(Sample(date: now, size: report.size, includesBrowserCaches: scope, includesAppStorage: storageScope(a)))
         prefs.history[a.id] = Array(
           points.filter { now.timeIntervalSince($0.date) < 7 * 86400 }.suffix(2200))
       }
@@ -380,8 +385,8 @@ final class Model: ObservableObject {
       notice(
         "new" + a.id,
         L(
-          "发现 \(a.name) 等 \(newApps.count) 个可能的 Agent。可在「发现」中选择是否加入。",
-          "Found \(newApps.count) possible agents including \(a.name). Review them under Discovered."
+          "发现 \(a.name) 等 \(newApps.count) 个应用。可在「发现新应用」中选择是否加入。",
+          "Found \(newApps.count) apps including \(a.name). Review them under Discovered."
         ), nil, hours: 168)
       appNotice.formUnion(newApps.map(\.id))
     }

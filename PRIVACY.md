@@ -1,5 +1,9 @@
 # Privacy / 隐私
 
+常用应用占用统计覆盖微信、QQ、飞书、Chrome、Edge、WPS、网盘和影音工具等。总占用已包含识别出的缓存。新增目录仅统计文件元数据，不会把聊天记录、浏览器资料或工作文件加入清理列表。
+
+Storage monitoring covers WeChat, QQ, Lark, Chrome, Edge, WPS and other common apps. Totals include recognized caches. New locations are measured using file metadata only. Chats, browser profiles and work files are excluded from cleanup.
+
 深度清理在本机复核已知路径和近期访问记录，默认不选中，不调用外部模型。macOS 和 Windows 移入废纸篓/回收站的批次包含原始绝对路径清单（`restore.json`），请勿对外分享。
 
 Deep review checks known paths and recent activity locally. No external model is called. Trash / Recycle Bin batches on macOS and Windows contain a private original-path manifest (`restore.json`).

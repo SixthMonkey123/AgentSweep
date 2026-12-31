@@ -57,6 +57,7 @@ struct Sample: Codable {
   var size: Int64
   // Old samples omit embedded browser caches. Keep them without reporting false growth.
   var includesBrowserCaches: Bool? = nil
+  var includesAppStorage: Bool? = nil
   static func browserScope(_ id: String) -> Bool? {
     workIDs.contains(id) || id == "com.openai.codex" || VideoEditor(bundleID: id) != nil ? true : nil
   }
@@ -113,6 +114,9 @@ struct Prefs: Codable {
       if let editor = VideoEditor(bundleID: other.id), !other.app.isEmpty,
          other.name == url(other.app).deletingPathExtension().lastPathComponent {
         other.name = editor.displayName
+      } else if let app = CommonApp.lookup(other.id), !other.app.isEmpty,
+                other.name == url(other.app).deletingPathExtension().lastPathComponent {
+        other.name = app.label
       }
       other.mode = 0
       agents.append(other)
@@ -140,6 +144,8 @@ enum Kind { case watch, cache, logs, slides, snapshots }
 struct Root {
   let path: String, title: String, kind: Kind
   var browserCache = false
+  var appStorage = false
+  var cacheTree = false
 }
 
 // Inspect only named cache leaves, never the surrounding profile, cookies or databases.
@@ -308,7 +314,7 @@ func appDataRoots(_ agent: Agent, userHome: String = home) -> [Root] {
 }
 
 func candidates(_ a: Agent) -> [Root] {
-  var list = [Root]()
+  var list = CommonApp.locations(for: a)
   func add(_ path: String, _ title: String, _ kind: Kind = .watch) {
     list.append(Root(path: path, title: title, kind: kind))
   }
@@ -410,7 +416,7 @@ func application(_ path: String) -> Agent? {
     !sweepIDs.contains(id), id != Bundle.main.bundleIdentifier
   else { return nil }
   return Agent(
-    id: id, name: VideoEditor(bundleID: id)?.displayName ?? url(path).deletingPathExtension().lastPathComponent,
+    id: id, name: VideoEditor(bundleID: id)?.displayName ?? CommonApp.lookup(id)?.label ?? url(path).deletingPathExtension().lastPathComponent,
     app: path, mode: 0,
     builtIn: false)
 }
@@ -429,7 +435,7 @@ func discover(_ known: Set<String>) -> [Agent] {
         "kimi", "豆包", "助手", "chatbot", "grok", "qwen", "千问", "perplexity", "chatglm", "通义",
         "cherry studio", "mistral", "lm studio", "openclaw", ".ai.", " ai.",
       ]
-      if hints.contains(where: key.contains) {
+      if CommonApp.lookup(a.id) != nil || VideoEditor(bundleID: a.id) != nil || hints.contains(where: key.contains) {
         result.append(a)
         seen.insert(a.id)
       }

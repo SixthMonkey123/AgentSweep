@@ -1,5 +1,9 @@
 # 任务和文件 · Tasks and files
 
+常用应用占用统计覆盖微信、QQ、飞书、Chrome、Edge、WPS、网盘和影音工具等。总占用已包含识别出的缓存。新增目录仅统计文件元数据，不会把聊天记录、浏览器资料或工作文件加入清理列表。 macOS 在「发现新应用」或「+」中选择应用。Windows 自动查找常用数据目录，数据迁到其他盘时可在「应用路径」选择实际数据目录。无权限或使用非标准目录时，统计可能不完整。
+
+Storage monitoring covers WeChat, QQ, Lark, Chrome, Edge, WPS and other common apps. Totals include recognized caches. New locations are measured using file metadata only. Chats, browser profiles and work files are excluded from cleanup. On macOS, select an app in Discovered or use +. Windows checks standard locations automatically. Use App paths to select a relocated data directory. Access restrictions or nonstandard locations can limit the reported total.
+
 剪映专业版和 CapCut 可自动识别剪辑缓存、网页缓存、素材资源和日志，默认不统计草稿。新增目录仅监控，不参与常规清理。
 
 Windows 在「缓存监控 → 应用路径」选择或输入应用名，浏览并保存实际缓存目录，即可替换该应用的默认监控范围。支持其他本地盘。剪映可选含 User Data 的目录、User Data 本身或单独的 Cache。点「恢复默认」回到自动查找。设置按用户保存在本机，停止监控后仍保留。

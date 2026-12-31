@@ -22,7 +22,7 @@ try { . (Join-Path $PSScriptRoot 'MonitorRuntime.ps1') } catch {
     exit 1
 }
 $form.Icon = New-Object Drawing.Icon((Join-Path $PSScriptRoot 'PineJetty.ico'))
-$sweepVersion = '1.3.3'
+$sweepVersion = '1.5.5'
  . (Join-Path $PSScriptRoot 'Registration.ps1')
  . (Join-Path $PSScriptRoot 'Safety.ps1')
 if (!(Test-PineRegistration) -and !(Show-PineRegistration)) { exit 0 }
@@ -44,12 +44,14 @@ $list.MultiSelect = $false
 $list.HideSelection = $false
 [void]$list.Columns.Add('Agent',180)
 [void]$list.Columns.Add((Get-SweepText '大小 (MB)' 'Size (MB)'),135)
-[void]$list.Columns.Add((Get-SweepText '双击打开文件夹' 'Double-click to open folder'),680)
+[void]$list.Columns.Add((Get-SweepText '双击打开文件夹' 'Double-click to open folder'),545)
 # Keep the existing subitem indices stable for size, path and modification time.
 $script:editingMonitors = $false
 $stopColumn = $list.Columns.Add('', 0)
 $stopColumn.TextAlign = 'Center'
 $stopColumn.DisplayIndex = 1
+$cacheColumn = $list.Columns.Add((Get-SweepText '其中缓存 (MB)' 'Cache (MB)'),135)
+$cacheColumn.DisplayIndex = 3
 
 $trendPanel = New-Object System.Windows.Forms.Panel
 $trendPanel.Dock = 'Bottom'
@@ -116,9 +118,60 @@ if ([IO.File]::Exists($script:monitorFile)) {
     try { $script:stoppedAgents = @([IO.File]::ReadAllLines($script:monitorFile)) }
     catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'PineJetty') }
 }
+function Read-CommonApps([string]$dir) {
+    $file = Join-Path $dir 'CommonApps.json'
+    if (![IO.File]::Exists($file)) { $file = Join-Path $dir '..\Resources\CommonApps.json' }
+    try {
+        $entries = [IO.File]::ReadAllText($file) | ConvertFrom-Json -ErrorAction Stop
+        foreach ($app in $entries) { if ($app.win.Count) { $app } }
+    } catch { Write-Warning 'CommonApps.json unavailable' }
+}
+function Get-AppLabel([string]$group) {
+    if ($zh -and $group -eq 'JianyingPro') { return '剪映专业版' }
+    foreach ($app in $script:commonApps) {
+        if ($app.name -eq $group -and $app.zh -and $zh) { return $app.zh }
+    }
+    return $group
+}
+function Get-CachePattern {
+    return [regex]::new('(?i)(?:^|[\\/])(?:cache|caches|cache2|cachestorage|code cache|codecache|gpucache|cacheddata|shadercache|grshadercache|graphitedawncache|dawnwebgpucache|dawngraphitecache|media cache|media cache files|diskcache|imagecache|webcache|htmlcache|appcache|deriveddata)[\\/]')
+}
+function Add-CommonDefaults($apps, [string]$documents = [Environment]::GetFolderPath('MyDocuments')) {
+    $bases = @{r=$env:APPDATA; l=$env:LOCALAPPDATA; d=$documents}
+    foreach ($app in $apps) {
+        if ($script:appPaths -and $script:appPaths.ContainsKey($app.name)) { continue }
+        foreach ($spec in $app.win) {
+            if ($spec -notmatch '^([rld]):([^\\:*?"<>|]+)$') { continue }
+            $basePath = $bases[$Matches[1]]
+            $relative = $Matches[2]
+            if (!$basePath -or $basePath.StartsWith('\\') -or $relative -match '(^|/)([.]{0,2})(/|$)') { continue }
+            $dir = [IO.Path]::GetFullPath((Join-Path $basePath $relative))
+            if (![IO.Directory]::Exists($dir) -or !(Test-AppLocation $dir)) { continue }
+            # Preserve existing narrow cleanup rules and count each subtree once.
+            $excluded = @{}
+            $covered = $false
+            foreach ($root in $roots) {
+                if (!(Test-PathOverlap $dir $root.Path)) { continue }
+                if ($root.Path.Length -le $dir.Length -or (Get-MonitorGroup $root.Agent) -ne $app.name) {
+                    $covered = $true
+                    break
+                }
+                $excluded[$root.Path] = $true
+            }
+            if ($covered) { continue }
+            $roots.Add([pscustomobject]@{Agent=(Get-AppLabel $app.name);Path=$dir;WatchOnly=$true;DirectOnly=$false;AppStorage=$true;Excluded=$excluded})
+        }
+    }
+}
 function Get-MonitorGroup([string]$agent) {
     $name = $agent -replace ' · (直属文件|Files only)$',''
+    foreach ($app in $script:commonApps) {
+        if ($app.zh -and $app.zh -eq $name) { return $app.name }
+    }
+    if ($name -eq 'Visual Studio Code') { return 'Code' }
     switch ($name) {
+        'Chrome' { return 'Google Chrome' }
+        'Edge' { return 'Microsoft Edge' }
         '剪映专业版' { return 'JianyingPro' }
         '剪映' { return 'JianyingPro' }
         'Jianying Pro' { return 'JianyingPro' }
@@ -202,7 +255,7 @@ function Read-AppPaths([string]$file) {
     if ([IO.File]::Exists($file)) {
         $saved = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($file)) -ErrorAction Stop
         foreach ($item in $saved.entries) {
-            if ($item.name -and $item.path) { $paths[[string]$item.name] = [string]$item.path }
+            if ($item.name -and $item.path) { $paths[(Get-MonitorGroup ([string]$item.name))] = [string]$item.path }
         }
     }
     return $paths
@@ -258,9 +311,9 @@ function Apply-AppPaths([hashtable]$paths) {
         $folders = @(Get-AppOverrideRoots $group $paths[$group])
         $missing = (!$folders.Count -or (Test-AppConflict $group $folders))
         if ($missing) { $folders = @($paths[$group]) }
-        $label = if ($group -eq 'JianyingPro') { Get-SweepText '剪映专业版' 'JianyingPro' } else { $group }
+        $label = Get-AppLabel $group
         foreach ($dir in $folders) {
-            $roots.Insert($index,[pscustomobject]@{Agent=$label;Path=$dir;WatchOnly=$true;DirectOnly=$false;Unavailable=$missing})
+            $roots.Insert($index,[pscustomobject]@{Agent=$label;Path=$dir;WatchOnly=$true;DirectOnly=$false;Unavailable=$missing;AppStorage=$true})
             $index++
         }
     }
@@ -299,6 +352,7 @@ function Show-SweepFolders {
     Add-EditorDefaults
     foreach ($dir in $custom) { Add-SweepRoot (Get-SweepText '自选目录' 'Custom') $dir -WatchOnly }
     Apply-AppPaths $script:appPaths
+    Add-CommonDefaults $script:commonApps
     Update-MonitorRows
 }
 function Update-MonitorRows([switch]$Editing) {
@@ -316,6 +370,7 @@ function Update-MonitorRows([switch]$Editing) {
         [void]$entry.SubItems.Add($r.Path)
         $entry.Tag = $r.Path
         [void]$entry.SubItems.Add('×')
+        [void]$entry.SubItems.Add('—')
     }
     Update-PineSchedule
     if (!$list.Items.Count) { Set-MonitorEditing $false }
@@ -559,16 +614,17 @@ function Show-AppPaths {
     $names.SetBounds(18,40,560,30)
     $names.DropDownStyle = 'DropDown'
     $options = @('JianyingPro','CapCut','WorkBuddy','WorkBuddy AI','Doubao','Codex','Claude','Cursor','DeepSeek Harness','Antigravity','Windsurf','Code') + @($script:appPaths.Keys)
+    $options += @($script:commonApps.name)
     $options += @($roots | ForEach-Object { Get-MonitorGroup $_.Agent })
     $customLabel = Get-SweepText '自选目录' 'Custom'
     foreach ($name in ($options | Sort-Object -Unique)) {
         if ($name -eq $customLabel) { continue }
-        $display = if ($zh -and $name -eq 'JianyingPro') { '剪映专业版' } else { $name }
+        $display = Get-AppLabel $name
         [void]$names.Items.Add($display)
     }
     $note = New-Object Windows.Forms.Label
     $note.SetBounds(18,82,560,45)
-    $note.Text = Get-SweepText '保存后将替换此应用的自动监控路径，仅统计占用。请选择实际缓存目录；剪映也可选择含 User Data 的文件夹。' 'Replaces auto-detected paths. Watch only. Select a cache folder or, for Jianying and CapCut, the folder containing User Data.'
+    $note.Text = Get-SweepText '保存后将替换此应用的自动监控路径，仅统计占用。请选择实际数据或缓存目录；剪映也可选择含 User Data 的文件夹。' 'Replaces auto-detected paths. Watch only. Select a data or cache folder or, for Jianying and CapCut, the folder containing User Data.'
     $folder = New-Object Windows.Forms.TextBox
     $folder.SetBounds(18,131,460,30)
     $browse = New-Object Windows.Forms.Button
@@ -599,7 +655,7 @@ function Show-AppPaths {
     })
     $selected = if ($list.SelectedItems.Count) { Get-MonitorGroup $list.SelectedItems[0].Text } else { 'JianyingPro' }
     if ($selected -eq $customLabel) { $selected = 'JianyingPro' }
-    $names.Text = if ($zh -and $selected -eq 'JianyingPro') { '剪映专业版' } else { $selected }
+    $names.Text = Get-AppLabel $selected
     $browse.Add_Click({
         $choose = New-Object Windows.Forms.FolderBrowserDialog
         $choose.ShowNewFolderButton = $false
@@ -650,6 +706,9 @@ function Show-AppPaths {
     finally { $editor.Dispose() }
 }
 
+$script:commonApps = @(Read-CommonApps $PSScriptRoot)
+$script:stoppedAgents = @($script:stoppedAgents | ForEach-Object { Get-MonitorGroup $_ } | Select-Object -Unique)
+$script:cacheMatch = Get-CachePattern
 $script:appPathFile = Join-Path $env:LOCALAPPDATA 'PineJetty\app-paths.json'
 try { $script:appPaths = Read-AppPaths $script:appPathFile }
 catch { $script:appPaths = @{}; Write-Warning 'Cannot read saved application locations.' }
@@ -721,6 +780,7 @@ $timer.Interval = 40
 $timer.Add_Tick({
     if ($script:editingMonitors -or $script:index -ge $list.Items.Count) { return }
     $row = $list.Items[$script:index]
+    $scanRoot = $roots[$script:index]
     if ($roots[$script:index].Unavailable -or !$script:allowed[$row.Tag]) {
         if ($roots[$script:index].Unavailable) {
             $row.SubItems[1].Text = Get-SweepText '路径不可用' 'Unavailable'
@@ -734,23 +794,39 @@ $timer.Add_Tick({
         $script:pending = [Collections.Generic.Stack[string]]::new()
         $script:pending.Push($row.Tag)
         $script:total = [long]0
+        $script:cacheBytes = [long]0
+        $script:appPrefix = $row.Tag.LastIndexOf([IO.Path]::DirectorySeparatorChar) + 1
+        $script:classifyCache = $scanRoot.AppStorage -or $script:cacheMatch.IsMatch($row.Tag.Substring($script:appPrefix) + '/')
         $script:partial = $false
     }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while ($script:pending.Count -gt 0 -and $clock.ElapsedMilliseconds -lt 20) {
         $p = $script:pending.Pop()
+        if ($scanRoot.Excluded -and $scanRoot.Excluded.ContainsKey($p)) { continue }
         try {
             $attrs = [IO.File]::GetAttributes($p)
             if ($attrs -band [IO.FileAttributes]::ReparsePoint) { $script:partial=$true; continue }
+            if ($attrs -band [IO.FileAttributes]::Offline) { $script:partial=$true; continue }
             if ($attrs -band [IO.FileAttributes]::Directory) {
                 foreach ($child in [IO.Directory]::EnumerateFileSystemEntries($p)) { $script:pending.Push($child) }
-            } else { $script:total += [IO.FileInfo]::new($p).Length }
+            } else {
+                $info = [IO.FileInfo]::new($p)
+                $script:total += $info.Length
+                if ($script:classifyCache -and $script:cacheMatch.IsMatch($p.Substring($script:appPrefix))) {
+                    $script:cacheBytes += $info.Length
+                }
+            }
         } catch { $script:partial=$true }
     }
     if ($script:pending.Count -eq 0) {
         $value = '{0:N1}' -f ($script:total / 1000000)
         if ($script:partial) { $value += ' *' }
         $row.SubItems[1].Text = $value
+        if ($script:classifyCache) {
+            $cacheValue = '{0:N1}' -f ($script:cacheBytes / 1000000)
+            if ($script:partial) { $cacheValue += ' *' }
+            $row.SubItems[$cacheColumn.Index].Text = $cacheValue
+        }
         $script:usedByAgent[$row.Text] = [long]$script:usedByAgent[$row.Text] + $script:total
         $script:folderBytes[$row.Tag] = [long]$script:total
         $script:index++

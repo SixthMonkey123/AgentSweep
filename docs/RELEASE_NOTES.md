@@ -1,4 +1,8 @@
-# 青松坞 PineJetty 1.3.3 by TidyDock Lab
+# 青松坞 PineJetty 1.5.5 by TidyDock Lab
+
+常用应用占用统计覆盖微信、QQ、飞书、Chrome、Edge、WPS、网盘和影音工具等。总占用已包含识别出的缓存。新增目录仅统计文件元数据，不会把聊天记录、浏览器资料或工作文件加入清理列表。 macOS 在「发现新应用」或「+」中选择应用。Windows 自动查找常用数据目录，数据迁到其他盘时可在「应用路径」选择实际数据目录。无权限或使用非标准目录时，统计可能不完整。
+
+Storage monitoring covers WeChat, QQ, Lark, Chrome, Edge, WPS and other common apps. Totals include recognized caches. New locations are measured using file metadata only. Chats, browser profiles and work files are excluded from cleanup. On macOS, select an app in Discovered or use +. Windows checks standard locations automatically. Use App paths to select a relocated data directory. Access restrictions or nonstandard locations can limit the reported total.
 
 - 剪映专业版和 CapCut 可自动识别剪辑缓存、网页缓存、素材资源和日志，默认不统计草稿。新增目录仅监控，不参与常规清理。
 - Windows 在「缓存监控 → 应用路径」选择或输入应用名，浏览并保存实际缓存目录，即可替换该应用的默认监控范围。支持其他本地盘。剪映可选含 User Data 的目录、User Data 本身或单独的 Cache。点「恢复默认」回到自动查找。设置按用户保存在本机，停止监控后仍保留。
@@ -13,9 +17,9 @@
 
 ## 安装与许可 / Installation and license
 
-本版本沿用**源码可见许可 `PJ-1.2`（非 OSI 标准开源许可）**。**仅个人非商用免费**；任何企业内部办公、团队部署、个人接单、客户交付等商用用途，以及一切分发、转售、嵌入与托管服务，未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后签发 **1 年期** 离线授权码，双端离线验签并校验有效期。旧版 `PJ-1.1-r2` 免费回执不适用于 1.3.3。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.3/LICENSE)。
+本版本沿用**源码可见许可 `PJ-1.2`（非 OSI 标准开源许可）**。**仅个人非商用免费**；任何企业内部办公、团队部署、个人接单、客户交付等商用用途，以及一切分发、转售、嵌入与托管服务，未经许可方知情审批与付费授权一律禁止。请前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后签发 **1 年期** 离线授权码，双端离线验签并校验有效期。旧版 `PJ-1.1-r2` 免费回执不适用于 1.5.5。详见[使用许可](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.3/LICENSE)。
 
-Source-available license **`PJ-1.2`** (NOT an OSI-approved open-source license). **Personal noncommercial use is free only.** All commercial, enterprise, freelance, distribution, resale, embedding, and hosting uses require prior approval, payment, and an official **1-year** `PJ-1.2` license code ([request license](https://www.tidydocklab.com/register/)). Both platforms verify RSA signatures and expiry dates offline. Legacy `PJ-1.1-r2` codes are not accepted on 1.3.3. See [terms](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.3/LICENSE).
+Source-available license **`PJ-1.2`** (NOT an OSI-approved open-source license). **Personal noncommercial use is free only.** All commercial, enterprise, freelance, distribution, resale, embedding, and hosting uses require prior approval, payment, and an official **1-year** `PJ-1.2` license code ([request license](https://www.tidydocklab.com/register/)). Both platforms verify RSA signatures and expiry dates offline. Legacy `PJ-1.1-r2` codes are not accepted on 1.5.5. See [terms](https://github.com/SixthMonkey123/PineJetty/blob/v1.3.3/LICENSE).
 
 此前已授予的许可继续有效。从 AgentSweep 升级前先停用旧版回调并退出旧程序，安装 PineJetty 后重新接入。保留旧设置路径。macOS 15+ arm64 为临时签名，未经公证。Windows 10/11 x64 已通过自动化测试，尚未在 Windows 真机验证安装和界面。
 

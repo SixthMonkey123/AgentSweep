@@ -45,6 +45,7 @@ struct Mark: Equatable {
   let count: Int
   let hash: Data
   let safe: Bool
+  var cacheSize: Int64 = 0
 }
 struct Item: Identifiable {
   let path: String, kind: Kind, title: String, mark: Mark
@@ -57,6 +58,7 @@ struct Item: Identifiable {
 }
 struct Row: Identifiable {
   let root: Root
+  var cacheSize: Int64 = 0
   var size: Int64 = 0
   var count = 0
   var staleSize: Int64 = 0
@@ -98,7 +100,7 @@ final class ScanLinks {
 }
 func measureWithStale(
   _ path: String, _ kind: Kind, staleCutoff: Double, agentRecent: Set<String> = [],
-  links: ScanLinks = ScanLinks()
+  links: ScanLinks = ScanLinks(), classifyStorage: Bool = false, cacheTree: Bool = false
 ) -> (
   mark: Mark?, staleSize: Int64, staleCount: Int
 ) {
@@ -111,7 +113,8 @@ func measureWithStale(
   var ok = true
   var h = SHA256()
   let strict = kind != .watch
-  func walk(_ p: String) {
+  var cached: Int64 = 0
+  func walk(_ p: String, cache: Bool) {
     guard let st = metadata(p), st.st_dev == start.st_dev else {
       ok = false
       return
@@ -148,7 +151,9 @@ func measureWithStale(
       {
         ok = false
       }
-      for file in files.sorted() { walk(p + "/" + file) }
+      // Classify by directory components, not by substrings in filenames.
+      let inCache = cache || (classifyStorage && CommonApp.cacheNames.contains(url(p).lastPathComponent.lowercased()))
+      for file in files.sorted() { walk(p + "/" + file, cache: inCache) }
     } else {
       if kind == .cache
         && match(
@@ -161,6 +166,7 @@ func measureWithStale(
       let fileBytes = Int64(st.st_blocks) * 512
       n += 1
       size += fileBytes
+      if cache { cached += fileBytes }
       if staleCutoff > 0 && max(t, atime) < staleCutoff && !agentRecent.contains(p) {
         if fileBytes < 10_000_000 || spotlightLastUsed(p) < staleCutoff {
           staleSize += fileBytes
@@ -169,11 +175,11 @@ func measureWithStale(
       }
     }
   }
-  walk(path)
+  walk(path, cache: cacheTree)
   return (
     Mark(
       inode: UInt64(start.st_ino), size: size, time: latest, count: n, hash: Data(h.finalize()),
-      safe: ok),
+      safe: ok, cacheSize: cached),
     staleSize,
     staleCount
   )
@@ -199,12 +205,14 @@ func scanRoot(_ r: Root, staleCutoff: Double = 0, agentRecent: Set<String> = [],
     return row
   }
   func account(_ p: String, _ type: Kind) {
-    let res = measureWithStale(p, type, staleCutoff: staleCutoff, agentRecent: agentRecent, links: links)
+    let res = measureWithStale(p, type, staleCutoff: staleCutoff, agentRecent: agentRecent, links: links,
+                               classifyStorage: r.appStorage, cacheTree: r.cacheTree)
     guard let m = res.mark else {
       row.incomplete = true
       return
     }
     row.size += m.size
+    row.cacheSize += m.cacheSize
     row.count += m.count
     row.staleSize += res.staleSize
     row.staleCount += res.staleCount
