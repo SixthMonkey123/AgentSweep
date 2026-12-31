@@ -60,6 +60,7 @@ for arg in sys.argv[1:]:
         if is_windows:
             check(package.read("build.txt").decode().strip() == build, "Windows build")
             check("LLVM-LICENSE.txt" in package.namelist(), "Windows toolchain notice")
+            check(package.read("README.md") == (root / "Windows/README.md").read_bytes(), "Windows installation guide")
             for file in (root / "Windows").glob("*.ps1"):
                 check(package.read(file.name) == file.read_bytes(), str(file))
         else:

@@ -29,7 +29,7 @@ Mac 缓存监控中，点击「−」进入编辑模式，连续点击多张卡�
 
 本版本采用**源码可见许可（`PJ-1.2`，非 OSI 标准开源许可）**。**仅个人非商用免费**；企业内部办公、研发、团队部署、个人接单、制作收费客户成果等**一切商用行为，以及任何形式的分发、转售、嵌入集成与托管服务，未经许可方知情审批与付费授权一律禁止**。请先前往[商用与转售授权申请页](https://www.tidydocklab.com/register/)提交申请，付款签约后获取 **1 年期** 离线授权码并在两端粘贴验证。详见[使用许可](LICENSE)。
 
-[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.3.3) · [许可与致谢](NOTICE.md)
+[TidyDock Lab](https://www.tidydocklab.com/) · [Downloads / 下载](https://github.com/SixthMonkey123/PineJetty/releases/tag/v1.5.5) · [许可与致谢](NOTICE.md)
 
 从 AgentSweep 升级前，请先停用旧版回调并退出旧程序。安装 PineJetty 后再接入。保留原设置目录。旧版和新版不要同时运行。
 
