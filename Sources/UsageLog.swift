@@ -66,7 +66,12 @@ struct UsageLogView: View {
           .foregroundStyle(.secondary)
         Button { dismiss() } label: {
           Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.secondary)
-        }.buttonStyle(.plain).accessibilityLabel(L("关闭", "Close"))
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .keyboardShortcut(.cancelAction)
+        .accessibilityLabel(L("关闭", "Close"))
       }.padding(16)
       Divider()
       if messages.isEmpty {
